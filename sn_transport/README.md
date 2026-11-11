@@ -271,3 +271,25 @@ the measured currents. The data are a `(K, 2)` array of left/right exiting
 currents, one row per beam angle. Pass them to `LogPosterior` as logs.
 Geometry, bounds, the fixed parameters (degenerate bounds) and the S_N
 resolution are all arguments of `SlabExperiment` / `SlabParamSampler`.
+
+---
+
+## 5. Surrogate inverse UQ study (NUEN647 project)
+
+New files. They write results **outside the repo**, to `/root/1d_diffusion_sampler/sn_uq_results` (override with `SN_UQ_OUT`).
+
+| File | Role |
+|---|---|
+| `uq_setup.py` | Single problem definition: truth, beam angles, noise (`sigma_meas=0.01`, `sigma_model=0.003`, `sigma_J0=0.05`), model and data resolutions |
+| `uq_core.py` | Likelihood (mean-only or with surrogate variance `s^2`), logit box transform, HMC with windowed dense-metric adaptation, rank-normalized split R-hat and ESS |
+| `sn_surrogates.py` | `FOMModel` (log currents + adjoint Jacobian) and `GPSurrogate` (`kind="gp"` sklearn, `kind="ge"` repo `GEGaussianProcess`), with analytic gradients of the predictive mean and variance (checked against FD to about 1e-7) |
+| `reference_6d.py` | FOM reference posterior: mode census from dispersed prior starts, 8 HMC chains, diagnostics |
+| `study_2d.py` | Two-parameter case (`Sigma_t,S`, `c_S`): exact grid posteriors, KL versus N and FOM cost, coverage and SBC over 200 datasets |
+| `surrogate_6d.py` | `A`: 6D emulator RMSE and variance calibration versus N. `B`: 6D surrogate posteriors versus the reference (runs only if the reference passed R-hat < 1.05) |
+| `make_figures.py` | Talk figures |
+
+Results as of 2026-11-11:
+- **Reference:** adaptive Metropolis never converged (R-hat 1.2–3). HMC with adjoint gradients did: 8 dispersed chains reach one mode, and every R-hat is at most 1.03 (3000 draws per chain).
+- **Accuracy:** GE-GP needs about 4x fewer FOM solves. In 2D, KL is about 0.01 at N=10, against N=40–80 for GP. In 6D, GE-GP at N=40 is as accurate as GP at N=160.
+- **Gradient cost:** a gradient point costs 1.14x a plain solve. A 6D GE-GP hyperparameter fit is slow, though (about 12 min at N=80) because the optimizer uses finite differences.
+- **Coverage (2D, R=200):** the FOM posterior covers 0.92 and 0.89. The s^2-aware likelihood raises small-N coverage but not to nominal, because GP variances are 1.3–3x too small. SBC ranks are tilted even for the FOM, since S16 error is a correlated bias.
