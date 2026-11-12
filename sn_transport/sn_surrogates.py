@@ -73,7 +73,82 @@ def fom_training_data(fom, Theta, with_grad):
 # Per-output GP fit (run in parallel over outputs)                   #
 # ------------------------------------------------------------------ #
 
-def _fit_one(kind, Xn, y, g, n_restarts):
+def ge_nlml_and_grad(theta, X, y_aug, jitter=1e-6):
+    """
+    Negative log marginal likelihood of the GE-GP and its exact gradient.
+
+    Same kernel, layout and hyperparameters as GEGaussianProcess:
+    theta = [log sf, log ell_1..p, log noise_f, log noise_d]. With W = K^-1 - alpha alpha^T,
+    d nlml / d theta_j = 0.5 * sum(W * dK/d theta_j); the blocks of dK are formed in
+    closed form from s = 1/ell^2 (d/d log ell_k = -2 s_k d/d s_k).
+    """
+    M, p = X.shape
+    sf2 = np.exp(2 * theta[0])
+    s = np.exp(-2 * theta[1:1 + p])
+    nf2, nd2 = np.exp(2 * theta[1 + p]), np.exp(2 * theta[2 + p])
+    R = X[:, None, :] - X[None, :, :]                               # (M, M, p)
+    Kff = sf2 * np.exp(-0.5 * np.sum(R ** 2 * s, axis=2))
+    Rs = R * s
+    Kfd = Kff[:, :, None] * Rs                                      # (M, M, p)
+    Kdd = Kff[:, :, None, None] * (np.diag(s)[None, None] - Rs[:, :, :, None] * Rs[:, :, None, :])
+    n = M * (1 + p)
+    K = np.empty((n, n))
+    K[:M, :M] = Kff + nf2 * np.eye(M)
+    K[:M, M:] = Kfd.reshape(M, M * p)
+    K[M:, :M] = K[:M, M:].T
+    K[M:, M:] = Kdd.transpose(0, 2, 1, 3).reshape(M * p, M * p) + nd2 * np.eye(M * p)
+    K[np.diag_indices(n)] += jitter
+    try:
+        L = np.linalg.cholesky(K)
+    except np.linalg.LinAlgError:
+        return 1e10, np.zeros_like(theta)
+    alpha = cho_solve((L, True), y_aug)
+    nlml = 0.5 * y_aug @ alpha + np.sum(np.log(np.diag(L))) + 0.5 * n * np.log(2 * np.pi)
+    W = cho_solve((L, True), np.eye(n)) - np.outer(alpha, alpha)
+    Wff = W[:M, :M]
+    Wfd = W[:M, M:].reshape(M, M, p)
+    Wdd = W[M:, M:].reshape(M, p, M, p).transpose(0, 2, 1, 3)       # (M, M, p, p)
+    g = np.empty_like(theta)
+    # signal variance: every noiseless entry scales with sf2
+    g[0] = np.sum(Wff * Kff) + 2 * np.sum(Wfd * Kfd) + np.sum(Wdd * Kdd)
+    # length scales
+    R2 = R ** 2
+    Aff = Wff * Kff
+    Bfd = np.sum(Wfd * Kfd, axis=2)
+    Cdd = np.sum(Wdd * Kdd, axis=(2, 3))
+    for k in range(p):
+        d_ff = -0.5 * np.sum(Aff * R2[:, :, k])
+        d_fd = -0.5 * np.sum(Bfd * R2[:, :, k]) + np.sum(Wfd[:, :, k] * Kff * R[:, :, k])
+        d_dd = (-0.5 * np.sum(Cdd * R2[:, :, k]) + np.sum(Wdd[:, :, k, k] * Kff)
+                - np.sum(Kff[:, :, None] * R[:, :, k, None] * Rs * Wdd[:, :, k, :])
+                - np.sum(Kff[:, :, None] * Rs * R[:, :, k, None] * Wdd[:, :, :, k]))
+        g[1 + k] = -2 * s[k] * 0.5 * (d_ff + 2 * d_fd + d_dd)
+    g[1 + p] = nf2 * np.trace(Wff)
+    g[2 + p] = nd2 * np.trace(W[M:, M:])
+    return nlml, g
+
+
+def fit_ge_hyper(Xn, y, G, n_restarts=2, seed=0):
+    """L-BFGS-B on ge_nlml_and_grad with GEGaussianProcess's bounds, start and restart scheme."""
+    from scipy.optimize import minimize
+    p = Xn.shape[1]
+    y_aug = np.concatenate([y, G.ravel()])
+    bounds = [(-5.0, 5.0)] * (1 + p) + [(-10.0, 0.0), (-10.0, 0.0)]
+    theta0 = np.zeros(3 + p)
+    theta0[1 + p] = theta0[2 + p] = np.log(1e-3)
+    rng = np.random.default_rng(seed)
+    best = None
+    for r in range(n_restarts + 1):
+        th = theta0 if r == 0 else np.concatenate([rng.uniform(-2, 2, 1 + p), rng.uniform(-8, -2, 2)])
+        res = minimize(ge_nlml_and_grad, th, args=(Xn, y_aug), jac=True, method="L-BFGS-B",
+                       bounds=bounds, options=dict(maxiter=500))
+        if best is None or res.fun < best.fun:
+            best = res
+    t = best.x
+    return np.exp(2 * t[0]), np.exp(2 * t[1:1 + p]), np.exp(2 * t[1 + p]), np.exp(2 * t[2 + p])
+
+
+def _fit_one(kind, Xn, y, g, n_restarts, ge_fitter="analytic"):
     """Returns (sf2, ells2 (p,), noise_f2, noise_d2) for one standardized output."""
     p = Xn.shape[1]
     warnings.filterwarnings("ignore")
@@ -87,6 +162,8 @@ def _fit_one(kind, Xn, y, g, n_restarts):
         k = gp.kernel_
         return (k.k1.k1.constant_value, np.atleast_1d(k.k1.k2.length_scale) ** 2,
                 k.k2.noise_level, 0.0)
+    if ge_fitter == "analytic":
+        return fit_ge_hyper(Xn, y, g, n_restarts)
     from ge_gpr import GEGaussianProcess
     ge = GEGaussianProcess(active_dims=np.arange(p), n_restarts=n_restarts).fit(Xn, y, g)
     sf2, ells2, nf2, nd2 = ge._parse_theta(ge.theta_)
@@ -94,24 +171,44 @@ def _fit_one(kind, Xn, y, g, n_restarts):
 
 
 class GPSurrogate:
-    def __init__(self, lo, hi, kind="gp", n_restarts=2, jitter=1e-8, n_jobs=-1):
+    def __init__(self, lo, hi, kind="gp", n_restarts=2, jitter=1e-8, n_jobs=-1, ge_fitter="analytic",
+                 trend="none"):
         if kind not in ("gp", "ge"):
             raise ValueError("kind must be 'gp' or 'ge'")
         self.lo, self.hi = np.asarray(lo, float), np.asarray(hi, float)
         self.rng_ = self.hi - self.lo
         self.kind, self.n_restarts, self.jitter, self.n_jobs = kind, n_restarts, jitter, n_jobs
+        self.ge_fitter = ge_fitter     # "analytic" (exact LML gradient) or "repo" (GEGaussianProcess, FD gradient)
+        if trend not in ("none", "linear"):
+            raise ValueError("trend must be 'none' or 'linear'")
+        self.trend = trend             # "linear": GP on residuals of a least-squares plane b0 + b.x
 
     def fit(self, Theta, Y, G=None):
         t0 = time.perf_counter()
         Xn = (np.asarray(Theta) - self.lo) / self.rng_
         self.ymu, self.ysd = Y.mean(axis=0), Y.std(axis=0) + 1e-12
         Z = (Y - self.ymu) / self.ysd
-        n_out, p = Y.shape[1], Xn.shape[1]
         Gz = None
         if self.kind == "ge":
             Gz = G * self.rng_[None, None, :] / self.ysd[None, :, None]
+        n_out, p = Y.shape[1], Xn.shape[1]
+        self.b0, self.b = np.zeros(n_out), np.zeros((n_out, p))
+        if self.trend == "linear":
+            # values: z = b0 + b.x ; GE-GP also fits gradient rows: dz/dx = b
+            D = np.hstack([np.ones((len(Xn), 1)), Xn])
+            if self.kind == "ge":
+                Dg = np.hstack([np.zeros((len(Xn) * p, 1)), np.tile(np.eye(p), (len(Xn), 1))])
+                D = np.vstack([D, Dg])
+            for k in range(n_out):
+                t = Z[:, k] if self.kind == "gp" else np.concatenate([Z[:, k], Gz[:, k, :].ravel()])
+                c = np.linalg.lstsq(D, t, rcond=None)[0]
+                self.b0[k], self.b[k] = c[0], c[1:]
+            Z = Z - self.b0[None, :] - Xn @ self.b.T
+            if self.kind == "ge":
+                Gz = Gz - self.b[None, :, :]
         hyp = Parallel(n_jobs=self.n_jobs)(
-            delayed(_fit_one)(self.kind, Xn, Z[:, k], None if Gz is None else Gz[:, k, :], self.n_restarts)
+            delayed(_fit_one)(self.kind, Xn, Z[:, k], None if Gz is None else Gz[:, k, :], self.n_restarts,
+                              self.ge_fitter)
             for k in range(n_out))
         self.X, self.p, self.n_out = Xn, p, n_out
         self.sf2 = np.array([h[0] for h in hyp])
@@ -123,9 +220,29 @@ class GPSurrogate:
             self.L.append(L)
             self.alpha.append(cho_solve((L, True), y_aug))
         self.alpha = np.array(self.alpha)
+        self.var_scale = np.array([self._loo_scale(k) for k in range(n_out)])
+        self.calibrated = False      # set True to multiply s^2 by the LOO factor var_scale
         self.fit_time = time.perf_counter() - t0
         self.hyper = hyp
         return self
+
+    def _loo_scale(self, k):
+        """
+        Leave-one-out variance inflation for output k: mean of e_i^2 / var_i over training points,
+        where point i's whole block (its value and, for GE-GP, its gradients) is left out.
+        Closed form from K^-1 and alpha (Rasmussen & Williams 5.4.2, block version).
+        """
+        L, a = self.L[k], self.alpha[k]
+        n = L.shape[0]
+        Kinv = cho_solve((L, True), np.eye(n))
+        M, p = len(self.X), self.p
+        z2 = []
+        for i in range(M):
+            I = [i] if self.kind == "gp" else [i] + list(M + i * p + np.arange(p))
+            B = np.linalg.inv(Kinv[np.ix_(I, I)])          # LOO predictive covariance of the block
+            e = B @ a[I]                                     # LOO residual (truth - prediction)
+            z2.append(e[0] ** 2 / B[0, 0])
+        return float(np.mean(z2))
 
     def _K(self, sf2, ells2, nf2, nd2):
         X, p = self.X, self.X.shape[1]
@@ -164,10 +281,11 @@ class GPSurrogate:
             xs = Xs[a:a + chunk]
             for k in range(self.n_out):
                 ks = self._kstar(k, xs)
-                m[a:a + chunk, k] = ks @ self.alpha[k]
+                m[a:a + chunk, k] = ks @ self.alpha[k] + self.b0[k] + xs @ self.b[k]
                 w = solve_triangular(self.L[k], ks.T, lower=True, check_finite=False)
                 v[a:a + chunk, k] = np.maximum(self.sf2[k] - np.sum(w ** 2, axis=0), 0.0)
-        return self.ymu + self.ysd * m, self.ysd ** 2 * v
+        sc = self.var_scale if self.calibrated else 1.0
+        return self.ymu + self.ysd * m, sc * self.ysd ** 2 * v
 
     def __call__(self, th, grad=False):
         xs = ((np.asarray(th) - self.lo) / self.rng_)[None, :]
@@ -191,12 +309,13 @@ class GPSurrogate:
                 dk = np.vstack([dkff, dkfd.reshape(M * p, p)])
             w = solve_triangular(self.L[k], ks, lower=True, check_finite=False)
             a = solve_triangular(self.L[k], w, lower=True, trans="T", check_finite=False)
-            m[k] = ks @ self.alpha[k]
+            m[k] = ks @ self.alpha[k] + self.b0[k] + xs[0] @ self.b[k]
             var = self.sf2[k] - w @ w
-            dm[k] = dk.T @ self.alpha[k]
+            dm[k] = dk.T @ self.alpha[k] + self.b[k]
             if var > 0:
                 v[k], dv[k] = var, -2.0 * dk.T @ a
             else:
                 v[k], dv[k] = 0.0, 0.0
         sc = self.ysd[:, None] / self.rng_[None, :]
-        return (self.ymu + self.ysd * m, self.ysd ** 2 * v, sc * dm, (self.ysd[:, None] * sc) * dv)
+        vs = self.var_scale if self.calibrated else np.ones(self.n_out)
+        return (self.ymu + self.ysd * m, vs * self.ysd ** 2 * v, sc * dm, (vs * self.ysd)[:, None] * sc * dv)

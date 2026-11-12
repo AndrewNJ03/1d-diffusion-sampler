@@ -293,3 +293,35 @@ Results as of 2026-11-11:
 - **Accuracy:** GE-GP needs about 4x fewer FOM solves. In 2D, KL is about 0.01 at N=10, against N=40–80 for GP. In 6D, GE-GP at N=40 is as accurate as GP at N=160.
 - **Gradient cost:** a gradient point costs 1.14x a plain solve. A 6D GE-GP hyperparameter fit is slow, though (about 12 min at N=80) because the optimizer uses finite differences.
 - **Coverage (2D, R=200):** the FOM posterior covers 0.92 and 0.89. The s^2-aware likelihood raises small-N coverage but not to nominal, because GP variances are 1.3–3x too small. SBC ranks are tilted even for the FOM, since S16 error is a correlated bias.
+
+### 5.1 Second round (2026-11-11): what changed and what was tested
+
+| Change | Verified by | Effect |
+|---|---|---|
+| `AssemblyPattern` (cached CSC pattern), NATURAL LU order, one multi-RHS solve for all angles | Matches old code to 2e-15; `sn_solver.py` and `slab_experiment.py` checks pass unchanged | FOM: 2.24 to 1.36 ms (currents), 2.74 to 1.86 ms (with Jacobian). A gradient point now costs about 1.4x a plain point |
+| `ge_nlml_and_grad` / `fit_ge_hyper`: exact LML gradient for the joint value+gradient kernel (same hyperparameters, bounds and restarts as `GEGaussianProcess`) | NLML equals the repo's to 1e-13; gradient matches FD to 1e-8 | 6D GE-GP fit at N=80: 749 s to 17 s. N=160 is now feasible (170 s, RMSE 3.8e-3). Same or better optimum |
+| Full-covariance likelihood (`noise_cov`, `bias` in `LogPosterior`; `gaussian_loglik`) | Reproduces the i.i.d. path exactly; gradient matches FD | Enables a correlated model-discrepancy term |
+| Discrepancy model: `estimate_discrepancy` uses 300 paired data-model / inference-model runs over the prior. Likelihood: d - b - m(theta) ~ N(0, sigma_meas^2 I + Cov_delta) | 2D, 200 datasets | FOM rank test: KS p from 5e-5/8e-8 (rejected) to 0.72/0.76. Mean PIT from 0.59/0.63 to 0.50/0.52. Intervals about 3% narrower at the same coverage (0.91/0.90) |
+
+Ideas tested and **rejected** (kept off by default, results recorded so they are not retried):
+
+- **LOO variance inflation** (`var_scale`, `calibrated=True`). Block leave-one-out says the training points are well predicted (kappa about 1, or below 1 for 2D GE-GP). Held-out z-rms is still 1.3-3, and for 2D GE-GP it gets worse.
+- **Linear trend mean** (`trend="linear"`). No consistent gain; 6D GP at N=10 gets much worse (z-rms 10).
+- **log-theta input warping.** RMSE 2-10x worse.
+
+Diagnosis of the overconfident GP variance: it is a tail problem at the prior-box faces, not a uniform scale error. In 6D, 46% of prior draws lie within 5% of a face. There GP z-rms is 2.3 against 1.6 inside. GE-GP has median |z| 0.77 (0.67 ideal) but 3.8% of points beyond 3 sigma.
+
+Discrepancy in 6D (480 prior draws): about 4 modes carry it (eigen-sd 0.34, 0.21, 0.12, 0.09%). The six reflected-current errors are 0.76 correlated with each other.
+
+**6D surrogate posteriors (`surrogate_6d.py B`, graded against `reference_6d_long`).** The metric is max marginal W1 / prior width. Each posterior is 4 chains x 1000 draws:
+
+| N | GP mean | GP s^2 | GE-GP mean | GE-GP s^2 |
+|---|---|---|---|---|
+| 10 | 0.47 | 0.23 | 0.15 | 0.10 |
+| 20 | 0.57 | 0.46 | 0.27 | 0.25 |
+| 40 | 0.32 | 0.14 | 0.16 | 0.12 |
+| 80 | 0.17 | 0.077 | 0.051 | 0.043 |
+| 160 | 0.11 | 0.050 | 0.014 | 0.024 |
+
+- **Caveat:** 11 of 20 posteriors have max R-hat > 1.05. These chains are much shorter than the reference (8 x 3000 draws), so W1 values below about 0.02 are near the Monte Carlo floor. The N=20 bump comes from a single LHS design per N.
+- **Next:** longer chains for the R-hat > 1.05 cases, and several designs per N.

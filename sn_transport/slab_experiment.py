@@ -30,7 +30,7 @@ from scipy.sparse.linalg import splu
 
 sys.path.insert(0, os.path.dirname(__file__))
 from sn_solver import (  # noqa: E402
-    gauss_legendre, build_slab_mesh, assemble_system, exit_current_functionals,
+    gauss_legendre, build_slab_mesh, AssemblyPattern, exit_current_functionals,
     cell_average, scalar_flux, uncollided_beam,
 )
 from sn_adjoint import (  # noqa: E402
@@ -69,6 +69,7 @@ class SlabExperiment:
         self.n_ang = n_angles
         self.g_near, self.g_far = exit_current_functionals(self.N, self.mu, self.w)
         self.T_mat = per_material(self.h, self.mat_id, self.n_mat)   # thickness per material
+        self.pattern = AssemblyPattern(self.h, self.mu, self.w)      # sparsity cached once per mesh
 
     # ------------------------------------------------------------------ #
 
@@ -77,19 +78,22 @@ class SlabExperiment:
         return sigma_t_m, c_m, sigma_t_m[self.mat_id], (c_m * sigma_t_m)[self.mat_id]
 
     def _factor(self, sigma_t, sigma_s):
-        A, _ = assemble_system(self.h, sigma_t, sigma_s, np.zeros(self.N), self.mu, self.w)
-        return splu(A)
+        # Natural column order: the cell-major unknown ordering is already banded, and
+        # it gives the same fill as COLAMD with less ordering work.
+        return splu(self.pattern.matrix(sigma_t, sigma_s), permc_spec="NATURAL")
 
-    def _forward_angle(self, lu, sigma_t, sigma_s, mu0):
-        """Collided solve for one beam angle. Returns dict of state."""
-        phi_u, J_unc = uncollided_beam(self.h, sigma_t, mu0)
-        q = sigma_s * phi_u
-        rhs = np.repeat(0.5 * self.h * q, self.n_ang)
-        u = lu.solve(rhs)
-        e = u.reshape(self.N, self.n_ang)
-        psi_bar = cell_average(e, self.mu)
-        return dict(u=u, rhs=rhs, psi_bar=psi_bar, phi_c=scalar_flux(psi_bar, self.w),
-                    phi_u=phi_u, J_unc=J_unc)
+    def _forward_all(self, lu, sigma_t, sigma_s, mu0s):
+        """Collided solves for every beam angle with one multi-RHS solve. Returns list of state dicts."""
+        beams = [uncollided_beam(self.h, sigma_t, mu0) for mu0 in mu0s]
+        rhs = np.column_stack([np.repeat(0.5 * self.h * sigma_s * phi_u, self.n_ang) for phi_u, _ in beams])
+        U = lu.solve(rhs)
+        out = []
+        for k, (phi_u, J_unc) in enumerate(beams):
+            u = U[:, k]
+            psi_bar = cell_average(u.reshape(self.N, self.n_ang), self.mu)
+            out.append(dict(u=u, rhs=rhs[:, k], psi_bar=psi_bar, phi_c=scalar_flux(psi_bar, self.w),
+                            phi_u=phi_u, J_unc=J_unc))
+        return out
 
     def _to_physical(self, near, far):
         """(near, far) w.r.t. the source face -> (left, right)."""
@@ -102,8 +106,7 @@ class SlabExperiment:
         _, _, st, ss = self._cells(theta)
         lu = self._factor(st, ss)
         out = np.empty((len(mu0s), 2))
-        for k, mu0 in enumerate(mu0s):
-            s = self._forward_angle(lu, st, ss, mu0)
+        for k, s in enumerate(self._forward_all(lu, st, ss, mu0s)):
             out[k] = self._to_physical(self.g_near @ s["u"], self.g_far @ s["u"] + s["J_unc"])
         return out
 
@@ -125,8 +128,9 @@ class SlabExperiment:
         J = np.empty((K, 2))
         dJ = np.empty((K, 2, 2 * self.n_mat))
         id_err = 0.0
+        states = self._forward_all(lu, st, ss, mu0s)
         for k, mu0 in enumerate(mu0s):
-            s = self._forward_angle(lu, st, ss, mu0)
+            s = states[k]
             dlogphi_u = dlog_phi_u_dsigma_t(self.h, st, self.mat_id, self.n_mat, mu0)
             vals, grads = [], []
             for which, (g, lam) in enumerate(zip((self.g_near, self.g_far), lams)):

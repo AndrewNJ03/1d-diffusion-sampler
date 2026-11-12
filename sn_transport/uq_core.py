@@ -59,6 +59,23 @@ class LogitBox:
 # Log posterior                                                      #
 # ------------------------------------------------------------------ #
 
+def gaussian_loglik(res, Sigma, v=None):
+    """
+    log N(res | 0, Sigma + diag(v)) up to the 2 pi constant, batched over leading axes of res.
+    Returns (ll, res, S^-1) where S^-1 is for the last point when batched (used for gradients).
+    """
+    res = np.asarray(res, float)
+    if v is None:
+        L = np.linalg.cholesky(Sigma)
+        z = np.linalg.solve(L, res.reshape(-1, res.shape[-1]).T)
+        ll = (-0.5 * np.sum(z ** 2, axis=0) - np.sum(np.log(np.diag(L)))).reshape(res.shape[:-1])
+        return ll, res, np.linalg.inv(Sigma)
+    S = Sigma + v[..., :, None] * np.eye(Sigma.shape[0])
+    Sinv = np.linalg.inv(S)
+    ll = -0.5 * np.einsum("...i,...ij,...j->...", res, Sinv, res) - 0.5 * np.linalg.slogdet(S)[1]
+    return ll, res, Sinv
+
+
 class LogPosterior:
     """
     Parameters
@@ -72,8 +89,15 @@ class LogPosterior:
     use_var : include the model's predictive variance in the likelihood
     """
 
-    def __init__(self, model, d, sigma, lo, hi, logJ0_prior=None, logJ0_fixed=0.0, use_var=False):
+    def __init__(self, model, d, sigma, lo, hi, logJ0_prior=None, logJ0_fixed=0.0, use_var=False,
+                 noise_cov=None, bias=None):
+        """noise_cov (n,n) replaces sigma^2 I and bias (n,) is subtracted from the data, for a
+        correlated model-discrepancy term; with both None this is the i.i.d. model above."""
         self.model, self.d, self.sigma2 = model, np.asarray(d, float).ravel(), float(sigma) ** 2
+        n = self.d.size
+        self.Sigma = self.sigma2 * np.eye(n) if noise_cov is None else np.asarray(noise_cov, float)
+        self.bias = np.zeros(n) if bias is None else np.asarray(bias, float)
+        self.iid = noise_cov is None
         self.box = LogitBox(lo, hi)
         self.lo, self.hi = np.asarray(lo, float), np.asarray(hi, float)
         self.p = len(self.lo)
@@ -94,10 +118,12 @@ class LogPosterior:
         return np.concatenate([u, z[..., self.p:]], axis=-1) if self.nuis else u
 
     def _lik(self, m, v, logJ0):
-        S = self.sigma2 + (v if self.use_var else 0.0)
-        res = self.d - logJ0 - m
-        ll = -0.5 * np.sum(res ** 2 / S + np.log(S), axis=-1)
-        return ll, res, S
+        res = self.d - self.bias - logJ0 - m
+        if self.iid:
+            S = self.sigma2 + (v if self.use_var else 0.0)
+            ll = -0.5 * np.sum(res ** 2 / S + np.log(S), axis=-1)
+            return ll, res, S
+        return gaussian_loglik(res, self.Sigma, v if self.use_var else None)
 
     def logpost_theta_batch(self, Theta, logJ0=None):
         """Unnormalized log posterior density in theta space for a batch (grid use; J0 fixed)."""
@@ -113,10 +139,16 @@ class LogPosterior:
         lj = u[self.p] if self.nuis else self.J0m
         m, v, dm, dv = self.model(th, grad=True)
         ll, res, S = self._lik(m, v, lj)
-        g_m = res / S                                  # d ll / d m
+        if self.iid:
+            g_m = res / S                                  # d ll / d m
+            g_v = 0.5 * res ** 2 / S ** 2 - 0.5 / S        # d ll / d v
+        else:
+            Sinv = S                                       # gaussian_loglik returns S^-1 here
+            g_m = Sinv @ res
+            g_v = 0.5 * g_m ** 2 - 0.5 * np.diag(Sinv)
         g_th = g_m @ dm
         if self.use_var:
-            g_th = g_th + (0.5 * res ** 2 / S ** 2 - 0.5 / S) @ dv
+            g_th = g_th + g_v @ dv
         g_u = g_th * self.box.dtheta_du(uth) + self.box.grad_log_jac(uth)
         lp = ll + self.box.log_jac(uth)
         if self.nuis:
@@ -130,11 +162,11 @@ class LogPosterior:
         """Inverse Gauss-Newton Hessian of -log target in u space (initial HMC metric)."""
         uth = u[:self.p]
         m, v, dm, _ = self.model(self.box.to_theta(uth), grad=True)
-        S = self.sigma2 + (v if self.use_var else np.zeros_like(m))
-        Ju = dm * self.box.dtheta_du(uth)[None, :] / np.sqrt(S)[:, None]
+        S = self.Sigma + np.diag(v if self.use_var else np.zeros_like(m))
+        Jz = dm * self.box.dtheta_du(uth)[None, :]
         if self.nuis:
-            Ju = np.hstack([Ju, 1.0 / np.sqrt(S)[:, None]])
-        H = Ju.T @ Ju
+            Jz = np.hstack([Jz, np.ones((len(m), 1))])
+        H = Jz.T @ np.linalg.solve(S, Jz)
         s = expit(uth)
         H[np.arange(self.p), np.arange(self.p)] += 2 * s * (1 - s)
         if self.nuis:

@@ -31,7 +31,7 @@ way, by transport sweeps inside source iteration, as an independent check.
 """
 
 import numpy as np
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix, csc_matrix
 from scipy.sparse.linalg import splu
 
 
@@ -167,6 +167,48 @@ def assemble_system(h, sigma_t, sigma_s, q, mu, w, psi_inc=None):
         shape=(N * n_ang, N * n_ang),
     ).tocsc()
     return A, rhs.ravel()
+
+
+class AssemblyPattern:
+    """
+    Cached sparsity pattern of the vacuum-inflow, zero-source DD system.
+
+    assemble_system() rebuilds COO triplets and converts to CSC on every call;
+    for repeated solves on one mesh only the values change. This stores where
+    each COO entry lands in the CSC data array (duplicates are summed, exactly
+    as coo_matrix.tocsc does), so a new matrix costs one bincount.
+    """
+
+    def __init__(self, h, mu, w):
+        self.h, self.mu, self.w = np.asarray(h, float), np.asarray(mu, float), np.asarray(w, float)
+        N, n_ang = len(h), len(mu)
+        self.shape = (N * n_ang, N * n_ang)
+        idx = np.arange(N * n_ang).reshape(N, n_ang)
+        up = _upwind_index(N, mu)
+        self.interior = up >= 0
+        up_idx = np.where(self.interior, up * n_ang + np.arange(n_ang)[None, :], -1)
+        r3 = np.broadcast_to(idx[:, :, None], (N, n_ang, n_ang))
+        c_in = np.broadcast_to(up_idx[:, None, :], (N, n_ang, n_ang))
+        self.m_int = c_in >= 0
+        rows = np.concatenate([idx.ravel(), idx[self.interior], r3.ravel(), r3[self.m_int]])
+        cols = np.concatenate([idx.ravel(), up_idx[self.interior],
+                               np.broadcast_to(idx[:, None, :], (N, n_ang, n_ang)).ravel(), c_in[self.m_int]])
+        key = cols.astype(np.int64) * self.shape[0] + rows
+        uniq, self.inv = np.unique(key, return_inverse=True)
+        self.nnz = len(uniq)
+        self.indices = (uniq % self.shape[0]).astype(np.int32)
+        self.indptr = np.concatenate([[0], np.cumsum(np.bincount(uniq // self.shape[0], minlength=self.shape[1]))]).astype(np.int32)
+
+    def matrix(self, sigma_t, sigma_s):
+        a = np.abs(self.mu)[None, :]
+        b = (0.5 * sigma_t * self.h)[:, None]
+        sc = (0.25 * self.h * sigma_s)[:, None]
+        N, n = len(self.h), len(self.mu)
+        v3 = np.broadcast_to(-sc[:, :, None] * self.w[None, None, :], (N, n, n))
+        vals = np.concatenate([(a + b).ravel(), np.broadcast_to(b - a, (N, n))[self.interior],
+                               v3.ravel(), v3[self.m_int]])
+        data = np.bincount(self.inv, weights=vals, minlength=self.nnz)
+        return csc_matrix((data, self.indices, self.indptr), shape=self.shape)
 
 
 def exit_current_functionals(N: int, mu: np.ndarray, w: np.ndarray):
