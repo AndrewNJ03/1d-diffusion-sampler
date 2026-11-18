@@ -25,6 +25,10 @@ $q_\text{net}$ on the coaxial Core/Void/Teflon/Shield geometry that
 | `void_sensitivity.py` | Adjoint derivative $dq/dt_v$ from forward + adjoint flux dumps of `constantR_void_10`; writes `output/qoi_void_adjoint.txt` |
 | `diagnose_identity.py` | Per-case checks behind the boundary identity (incoming current, adjoint vacuum faces, units, $Q^\dagger\psi$ by block, all four angle conventions) |
 | `verify_void_sensitivity.py` | Checks the $dq/dt_v$ formula against finite differences on a synthetic S_N slab (`sn_transport/`) |
+| `generate_samples.py` | Joint design over thicknesses and the PITHON spectrum knobs → `cases.csv`; `spectrum_jacobian()` gives $ds_g/d\theta$ ([§9](#9-spectrum-knobs-adjoint-gradients-and-ge-gpr)) |
+| `spectrum_sensitivity.py` | Adjoint $dq/dE_0$, $dq/da$, $dq/dE_c$, $dq/df_K$ and per-group importances from the same forward + adjoint dumps (§9) |
+| `compare_spectrum_ge_vs_gp.py` | GE-GPR vs standard GP on the spectrum knobs, with per-knob gradient learning curves (§9) |
+| `verify_spectrum_sensitivity.py` | Checks the spectrum gradients against finite differences on synthetic multigroup S_N runs, plus fault injection (§9) |
 
 ---
 
@@ -651,3 +655,92 @@ not make the gradient correct.
 `make_fd_cases.py --data-dir DATA_DIR --table RESULTS/qoi_geometry_adjoint.csv` appends
 perturbed cases to an existing design and lists them in `fd_cases.csv`. Collect them without
 `--make-case-key`, rerun `void_sensitivity.py`, then run `check_gradients_fd.py`.
+
+## 9. Spectrum knobs: adjoint gradients and GE-GPR
+
+`generate_samples.py` samples the PITHON spectrum through four knobs: $E_0$ (endpoint),
+$a$ (roll-off), $E_c$ (low-energy cutoff) and $f_K$ (K-line fraction). $r$ is fixed by
+default. Each case's 30 group values $s_g(\theta)$ go to the deck from `cases.csv`.
+
+### 9.1 The gradients
+
+The knobs change only the photon beam entering the slab. Geometry, operator and $Q^\dagger$
+stay the same. Since $q$ is linear in the incident flux, the boundary identity of §5 splits it
+by group:
+
+$$
+q=\sum_g I_g\,s_g,\qquad
+I_g=\sum_{\text{incoming }(f,a)} w_a|\mu_a|\,\psi^\dagger_{g,a}\,B_{f,a},\qquad
+\frac{dq}{d\theta_k}=\sum_g I_g\,\frac{ds_g}{d\theta_k}.
+$$
+
+$I_g$ is the charge per unit group value (`spectrum_importance.csv`). It depends on the
+geometry, not on the spectrum. $B$ is the beam's angular shape, fitted from the forward dump's
+incoming photon flux as $\psi_\text{in}\approx s_g B$. $ds_g/d\theta_k$ comes from
+`spectrum_jacobian()`, using fourth-order differences of the same model that wrote `cases.csv`,
+including its renormalisation. No cross section and no spatial derivative enters. All four
+gradients come from the adjoint solve already run for the thickness gradients, so a GE-GPR
+case still costs 2 solves.
+
+**Checks per case** (status as in §5):
+
+| check | flags |
+|---|---|
+| boundary identity, $\lvert q_\text{boundary}-\langle Q^\dagger,\psi\rangle\rvert\le5\%$ | the adjoint does not belong to $Q^\dagger$ |
+| beam fit residual $\le$ `--beam-tol` (1e-3) | a dump run with another case's spectrum, `fraction` vs `per_mev` units, wrong `--first-photon-group`, or an energy-dependent angular shape |
+| photon importance > 0 | **an electron-only adjoint cannot give spectrum gradients** ($I_g=0$); they need the coupled adjoint |
+
+Units are inferred by recomputing `cases.csv`'s group values from the knobs. Dump groups
+`--first-photon-group` … +29 are taken as `g1`…`g30`, high to low energy.
+
+### 9.2 Workflow
+
+```bash
+python3 generate_samples.py --n-train 150 --n-test 50 --out-dir DESIGN_DIR --plot
+# run every case: forward and adjoint (coupled), dumps as in §6 / §8.1, into DATA_DIR
+python3 spectrum_sensitivity.py DATA_DIR --design-dir DESIGN_DIR --out-dir RESULTS --weight-sum 1 \
+    [--geometry-table RESULTS/qoi_geometry_adjoint.csv]
+python3 compare_spectrum_ge_vs_gp.py --table RESULTS/qoi_spectrum_adjoint.csv \
+    --out-dir RESULTS/spectrum_cmp --splits 10 --n-jobs 8 [--inputs all]
+```
+
+`--geometry-table` merges $dq/dt_v, dq/dt_d, dq/dt_s$ from `void_sensitivity.py
+--parameterization independent` by case id, and `--inputs all` then fits all sampled inputs.
+Use the same `--weight-sum` for both tables; the script warns when their $q$ differ.
+
+### 9.3 What the comparison shows
+
+The rules are the same as in §8.3, and so are the outputs (`*_learning_curves.png`,
+calibration, parity, bands). It adds plots of how well each knob is learned:
+
+- `spectrum_parameter_learning.png`: one panel per knob, the held-out error of each model's
+  posterior-mean $\partial q/\partial\theta_k$ against the adjoint value, vs $M$. GE-GPR sees
+  gradients only at training cases, so this is held out for both models.
+  (`GEGaussianProcess.predict_gradient()` gives GE-GPR's.)
+- `spectrum_gradient_parity.png`: predicted vs adjoint $\partial q/\partial\theta_k$ at the largest $M$.
+- `spectrum_length_scales.png`: fitted length scale per knob, in the knob's units.
+- `gradient_summary.csv`: the medians behind the first plot.
+
+### 9.4 Verification
+
+`python3 verify_spectrum_sensitivity.py [--end-to-end]` builds a synthetic problem: 30 photon
+groups plus 2 electron groups, 8-point Gauss–Lobatto angles, a forward-peaked beam scaled by
+$s_g(\theta)$ on the left face, and $Q^\dagger$ on the gap. It writes the dumps in the 11-column
+layout and checks:
+
+| check | result |
+|---|---|
+| $dq/d\theta_k$ vs forward re-solves at $\theta\pm\delta$, `fraction` and `per_mev`, weight sums 2 and 1 | worst 3e-6 (the spectrum quadrature's own FD limit) |
+| descending angles with the adjoint relabelled | same gradients, convention found |
+| identity / beam fit on clean dumps | 1e-15 / 1e-9 |
+| a case run with another case's spectrum; an electron-only adjoint | both status 2 (beam residual 0.2; photon importance 0) |
+
+End to end (75 cases, through both scripts), GE-GPR beats the GP at every M. It plateaus near
+$\varepsilon_q\approx1.5\times10^{-5}$, the jitter floor of §8.3. `compare_spectrum_ge_vs_gp.py
+--synthetic` runs the comparison on $q=\sum_g I_g s_g(\theta)$ with a made-up $I_g$, and
+`--synthetic-gradient-error wrong` shuffles the gradients, which makes GE-GPR lose at every M.
+
+**Limits.** The synthetic groups are uncoupled. The method uses only linearity in the beam,
+which holds with photon→electron coupling, but nothing here has run on real spectrum-varying
+dumps. The first real check is the identity and beam-fit columns of `qoi_spectrum_adjoint.csv`.
+A pair of perturbed runs in one knob would confirm it directly.

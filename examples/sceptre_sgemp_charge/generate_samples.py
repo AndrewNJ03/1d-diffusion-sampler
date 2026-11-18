@@ -142,6 +142,29 @@ def group_values(units="fraction", edges_mev=EDGES_MEV, **p):
     raise ValueError(f"unknown units {units!r}; use 'fraction' or 'per_mev'")
 
 
+# Finite-difference step per spectrum knob, in its own units: about 1e-3 of the default range.
+JACOBIAN_STEPS = dict(E0=0.04, a=8e-4, Ec=0.011, fK=1e-4, r=1e-4)
+
+
+def spectrum_jacobian(names=SPECTRUM_PARAMS, units="fraction", edges_mev=EDGES_MEV, steps=None, **p):
+    """
+    d(group value)/d(knob) at the knobs p, shape (n_groups, len(names)), in the order
+    of edges_mev and the units of group_values(). Fourth-order central differences of
+    group_values(), so it includes the renormalisation to unit fluence. This is the
+    chain-rule factor that turns per-group adjoint importances into dq/d(knob).
+    """
+    steps = dict(JACOBIAN_STEPS, **(steps or {}))
+    base = dict(BASE, **p)
+    J = np.empty((len(edges_mev) - 1, len(names)))
+    for k, name in enumerate(names):
+        h = steps[name]
+
+        def at(d):
+            return group_values(units, edges_mev, **dict(base, **{name: base[name] + d}))
+        J[:, k] = (-at(2 * h) + 8 * at(h) - 8 * at(-h) + at(-2 * h)) / (12 * h)
+    return J
+
+
 # ------------------------------------------------------------------ #
 # Design                                                             #
 # ------------------------------------------------------------------ #

@@ -382,6 +382,28 @@ class GEGaussianProcess:
             var = var + nf2
         return mean, np.sqrt(var)
 
+    def predict_gradient(self, X_test: np.ndarray) -> np.ndarray:
+        """
+        Gradient of the posterior mean with respect to the active inputs,
+        (M_te, p_act), in the same standardised space as predict().
+
+        With r = x* − xʲ and k = k(x*, xʲ):
+            ∂k/∂x*_m                     = −k r_m / ℓ_m²
+            ∂/∂x*_m [k r_n / ℓ_n²]       = −k r_m r_n / (ℓ_m² ℓ_n²) + k δ_mn / ℓ_n²
+        """
+        sf2, ells2, _, _ = self._parse_theta(self.theta_)
+        p = self.p_act
+        M = self.X_train_.shape[0]
+        R = X_test[:, self.active_dims][:, None, :] - self.X_train_[:, self.active_dims][None, :, :]
+        kff = sf2 * np.exp(-0.5 * np.sum(R ** 2 / ells2, axis=2))   # (M_te, M)
+        a_f = self.alpha_[:M]
+        a_d = self.alpha_[M:].reshape(M, p)
+        dk = -kff[:, :, None] * R / ells2                            # (M_te, M, p): ∂k/∂x*_m
+        grad = np.einsum("tjm,j->tm", dk, a_f)
+        grad += np.einsum("tjm,tjn,jn->tm", dk, R / ells2, a_d)
+        grad += (kff @ a_d) / ells2
+        return grad
+
 
 # ──────────────────────────────────────────────────────────────────────────── #
 # Gradient computation helper                                                  #
