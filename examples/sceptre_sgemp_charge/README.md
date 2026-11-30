@@ -696,17 +696,35 @@ Units are inferred by recomputing `cases.csv`'s group values from the knobs. Dum
 ### 9.2 Workflow
 
 ```bash
-python3 generate_samples.py --n-train 150 --n-test 50 --out-dir DESIGN_DIR --plot
-# run every case: forward and adjoint (coupled), dumps as in §6 / §8.1, into DATA_DIR
+python3 generate_samples.py --n-train 150 --n-test 50 --out-dir DESIGN_DIR --plot [--core-thickness 0.1]
+# run every case (forward + coupled adjoint) from DESIGN_DIR/cases.csv, then collect the dumps:
+python3 collect_exodus_results.py --cases-root CASES_ROOT --out-dir DATA_DIR --design-dir DESIGN_DIR --jobs 8
+python3 void_sensitivity.py DATA_DIR --parameterization independent --out-dir RESULTS --weight-sum 1
 python3 spectrum_sensitivity.py DATA_DIR --design-dir DESIGN_DIR --out-dir RESULTS --weight-sum 1 \
-    [--geometry-table RESULTS/qoi_geometry_adjoint.csv]
-python3 compare_spectrum_ge_vs_gp.py --table RESULTS/qoi_spectrum_adjoint.csv \
-    --out-dir RESULTS/spectrum_cmp --splits 10 --n-jobs 8 [--inputs all]
+    --geometry-table RESULTS/qoi_geometry_adjoint.csv
+python3 compare_spectrum_ge_vs_gp.py --table RESULTS/qoi_spectrum_adjoint.csv --inputs all \
+    --out-dir RESULTS/joint_cmp --splits 10 --n-jobs 8
 ```
 
-`--geometry-table` merges $dq/dt_v, dq/dt_d, dq/dt_s$ from `void_sensitivity.py
---parameterization independent` by case id, and `--inputs all` then fits all sampled inputs.
-Use the same `--weight-sum` for both tables; the script warns when their $q$ differ.
+`generate_samples.py` writes `case_key.txt` (Case, Core_Thickness, Void/Dielectric/Shield_Thickness,
+rounded as in `cases.csv`) and `case_manifest.csv` (study `joint`, train/test roles) next to
+`cases.csv`. `collect_exodus_results.py --design-dir` copies them into DATA_DIR, where
+`void_sensitivity.py` reads `case_key.txt`, and checks each run's layer widths against it.
+`--core-thickness` must be the core the decks use (default 0.1); the collector refuses a mismatch.
+There is no `mesh_settings.csv` for this design, so element counts are not checked.
+
+**Photon groups.** The original dumps have 19 photon groups; the spectrum has 30. Nothing
+assumes either number now: `void_sensitivity.py` and `diagnose_identity.py` read it from each
+case's Q+ dump, which is zero on photon groups and nonzero on the electron groups after them
+(19 on the original dumps), and print it per case. `spectrum_sensitivity.py` stops unless every
+Q+ dump shows exactly 30, starting at group 1, because the spectrum's groups would not line up
+with the deck's otherwise. `--n-photon-groups` (void_sensitivity) and `--first-photon-group`
+(spectrum_sensitivity) override it. `extract_qoi.py --n-photon-groups 30` for `q_net` on the new
+runs; its default stays 19.
+
+Use the same `--weight-sum` for both tables; the script warns when their $q$ differ. Without
+`--geometry-table`, the table holds spectrum gradients only and the comparison uses
+`--inputs spectrum`.
 
 ### 9.3 What the comparison shows
 
@@ -735,7 +753,7 @@ layout and checks:
 | identity / beam fit on clean dumps | 1e-15 / 1e-9 |
 | a case run with another case's spectrum; an electron-only adjoint | both status 2 (beam residual 0.2; photon importance 0) |
 
-End to end (75 cases, through both scripts), GE-GPR beats the GP at every M. It plateaus near
+`--joint` runs the 7-input workflow above on 90 synthetic cases (thicknesses and knobs per case, dumps in descending angle order): 90/90 status 0, all seven gradients against forward re-solves to 6e-6 (spectrum) and 3e-10 (thicknesses). End to end (75 cases, through both scripts), GE-GPR beats the GP at every M. It plateaus near
 $\varepsilon_q\approx1.5\times10^{-5}$, the jitter floor of §8.3. `compare_spectrum_ge_vs_gp.py
 --synthetic` runs the comparison on $q=\sum_g I_g s_g(\theta)$ with a made-up $I_g$, and
 `--synthetic-gradient-error wrong` shuffles the gradients, which makes GE-GPR lose at every M.

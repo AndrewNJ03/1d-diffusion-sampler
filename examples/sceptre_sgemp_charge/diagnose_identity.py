@@ -21,11 +21,11 @@ from pathlib import Path
 
 import numpy as np
 
-from extract_qoi import DATA_DIR, gauss_lobatto, load_case_key, ELECTRON_GROUP_MIN
+from extract_qoi import DATA_DIR, gauss_lobatto, load_case_key
 from void_sensitivity import (
     FORWARD_PATTERN, ADJOINT_SOURCE_PATTERN, ADJOINT_FLUX_PATTERN, CONVENTIONS,
     load_nodal_field, charge_functional, reverse_angles, dump_length_per_key_length,
-    _reverse, _vacuum_leak, _forward_vacuum_score,
+    _reverse, _vacuum_leak, _forward_vacuum_score, photon_group_count,
 )
 
 BLOCK_NAMES = {1: "Shield_L", 2: "Diel_L", 3: "Void_L", 4: "Core",
@@ -49,13 +49,12 @@ def boundary_terms(fwd, adj, mu, w):
             float(np.einsum("ga,ga,a->", adj.right[-1], fwd.right[-1], wr)))
 
 
-def q_by(fwd, src, w, labels):
-    """Contribution to <Q+, psi> per block and photon/electron."""
+def q_by(fwd, src, w, labels, n_ph):
+    """Contribution to <Q+, psi> per block and photon (groups 1..n_ph) / electron."""
     integ = (2 * src.left * fwd.left + src.left * fwd.right
              + src.right * fwd.left + 2 * src.right * fwd.right) / 6.0
     per = fwd.h[:, None] * np.einsum("ega,a->eg", integ, w)          # (E, G)
     by_block = {b: float(per[fwd.block == b].sum()) for b in labels}
-    n_ph = ELECTRON_GROUP_MIN - 1
     return by_block, float(per[:, :n_ph].sum()), float(per[:, n_ph:].sum())
 
 
@@ -99,7 +98,9 @@ def main(data_dir=DATA_DIR):
 
         # Q+ structure.
         blocks = sorted(set(fwd.block.tolist()))
-        by_block, q_ph, q_el = q_by(fwd, src, w, blocks)
+        n_ph = photon_group_count(src)
+        print(f"  groups: {n_ph} photon (Q+ zero), {src.left.shape[1] - n_ph} electron")
+        by_block, q_ph, q_el = q_by(fwd, src, w, blocks, n_ph)
         q_dump = charge_functional(fwd, src, w)
         parts = ", ".join(f"{BLOCK_NAMES.get(b, b)} {v / q_dump:+.2f}" for b, v in by_block.items()
                           if abs(v) > 1e-6 * abs(q_dump))

@@ -46,7 +46,10 @@ gives I_g = 0 for every photon group, so it cannot give spectrum derivatives at 
 Spectrum gradients need the coupled adjoint.
 
 Groups: the dump's groups --first-photon-group .. +29 are taken to be the 30 photon
-groups of cases.csv, high to low energy (SCEPTRE group 1 is the highest). Incoming
+groups of cases.csv, high to low energy (SCEPTRE group 1 is the highest). By default
+(auto) the photon groups are found from each case's Q+ dump, which is zero on photon
+groups, and there must be exactly 30 of them, starting at group 1; otherwise the run
+stops, since the deck's group structure is then not spectrum_edges_MeV.txt. Incoming
 flux in the other groups does not depend on the spectrum and is only reported.
 
 Writes, to --out-dir:
@@ -73,7 +76,8 @@ from generate_samples import (EDGES_MEV, GEOMETRY_BOUNDS, N_GROUPS, SPECTRUM_PAR
 from void_sensitivity import (ADJOINT_FLUX_PATTERN, ADJOINT_SOURCE_PATTERN, CONVENTIONS, FORWARD_PATTERN,
                               IDENTITY_TOL, STATUS_FAILED, STATUS_OK, STATUS_UNCHECKED, NodalField,
                               _forward_vacuum_score, _looks_like_potential, _reverse, _vacuum_leak,
-                              boundary_functional, c_label, charge_functional, load_nodal_field, same_mesh)
+                              boundary_functional, c_label, charge_functional, load_nodal_field,
+                              photon_group_count, same_mesh)
 
 SPECTRUM_TABLE = "qoi_spectrum_adjoint.csv"
 IMPORTANCE_TABLE = "spectrum_importance.csv"
@@ -198,6 +202,35 @@ def read_spectrum_table(path) -> list:
 # Driver                                                                      #
 # --------------------------------------------------------------------------- #
 
+def resolve_first_photon_group(loaded: dict, requested="auto", n_spectrum: int = N_GROUPS, log=print) -> int:
+    """
+    Dump group holding spectrum group g1. "auto": the Q+ dumps must show exactly n_spectrum
+    photon groups (Q+ zero there) in every case, and then it is 1. An int is used as given,
+    with a warning if the Q+ dumps disagree.
+    """
+    counts = {}
+    for cid, (_, src, _) in loaded.items():
+        if src is not None:
+            counts.setdefault(photon_group_count(src), []).append(cid)
+    if requested != "auto":
+        if counts and set(counts) != {n_spectrum}:
+            log(f"WARNING: --first-photon-group {requested}, but the Q+ dumps show "
+                  f"{sorted(counts)} photon group(s), not {n_spectrum}.")
+        return int(requested)
+    if not counts:
+        log(f"WARNING: no Q+ dump to check the group structure; assuming dump groups 1..{n_spectrum} "
+              "are the spectrum's. The beam-fit residual will flag a shift.")
+        return 1
+    if set(counts) != {n_spectrum}:
+        detail = "; ".join(f"{n} photon groups in case(s) {ids[:5]}{'...' if len(ids) > 5 else ''}"
+                           for n, ids in sorted(counts.items()))
+        raise SystemExit(f"The Q+ dumps (zero on photon groups) show {detail}, but the spectrum has "
+                         f"{n_spectrum} groups. The decks' photon group structure must be "
+                         "spectrum_edges_MeV.txt. If it is, and Q+ is zero on some electron groups too, "
+                         "pass --first-photon-group explicitly.")
+    return 1
+
+
 def _relabel(fields, conv):
     order, rel_rev = conv
     fwd, src, adj = (None if f is None else (_reverse(f) if order == "descending" else f) for f in fields)
@@ -205,7 +238,7 @@ def _relabel(fields, conv):
 
 
 def main(data_dir, design_dir, out_dir, weight_sum: float = 2.0, angle_order: str = "auto",
-         adjoint_angles_reversed=None, first_photon_group: int = 1, units: str = "auto",
+         adjoint_angles_reversed=None, first_photon_group="auto", units: str = "auto",
          beam_tol: float = BEAM_TOL, geometry_table=None, verbose: bool = True) -> list:
     """
     Returns the table rows (dicts) and writes SPECTRUM_TABLE and IMPORTANCE_TABLE.
@@ -258,6 +291,9 @@ def main(data_dir, design_dir, out_dir, weight_sum: float = 2.0, angle_order: st
             loaded[r["case_id"]] = got
     if not loaded:
         raise SystemExit(f"no case in {design_dir / 'cases.csv'} has forward and adjoint flux dumps in {data_dir}")
+
+    first_photon_group = resolve_first_photon_group(loaded, first_photon_group, log=log)
+    log(f"Spectrum groups g1..g{N_GROUPS} = dump groups {first_photon_group}..{first_photon_group + N_GROUPS - 1}")
 
     # ---- One angle convention for every case, as in void_sensitivity.py. ----
     convs = [c for c in CONVENTIONS if (angle_order == "auto" or c[0] == angle_order)
@@ -363,8 +399,8 @@ if __name__ == "__main__":
     ap.add_argument("--weight-sum", type=float, default=2.0,
                     help="angular weight normalisation; 1 matches SCEPTRE's q_directdrive")
     ap.add_argument("--angle-order", default="auto", choices=["auto", "ascending", "descending"])
-    ap.add_argument("--first-photon-group", type=int, default=1,
-                    help="dump group (1-based) that holds spectrum group g1")
+    ap.add_argument("--first-photon-group", default="auto",
+                    help="dump group (1-based) that holds spectrum group g1 (default: checked from Q+)")
     ap.add_argument("--units", default="auto", choices=["auto", "fraction", "per_mev"])
     ap.add_argument("--beam-tol", type=float, default=BEAM_TOL)
     ap.add_argument("--geometry-table", help="qoi_geometry_adjoint.csv, to add dq/dt_v, dq/dt_d, dq/dt_s")

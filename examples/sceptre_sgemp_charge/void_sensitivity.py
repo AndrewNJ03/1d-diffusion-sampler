@@ -97,7 +97,7 @@ from extract_qoi import (
     COL_ANGLE_IDX, COL_LEFT_FLUX, COL_RIGHT_FLUX,
     BLOCK_DIELECTRIC_L, BLOCK_VOID_L, BLOCK_VOID_R, BLOCK_DIELECTRIC_R,
     BLOCK_SHIELD_L, BLOCK_SHIELD_R, BLOCK_CORE,
-    DATA_DIR, OUT_DIR, gauss_lobatto, load_case_key, ELECTRON_GROUP_MIN,
+    DATA_DIR, OUT_DIR, gauss_lobatto, load_case_key,
 )
 
 DIELECTRIC_BLOCKS = (BLOCK_DIELECTRIC_L, BLOCK_DIELECTRIC_R)
@@ -537,12 +537,44 @@ def _forward_vacuum_score(fwd: NodalField, mu: np.ndarray, w: np.ndarray) -> flo
     return float(min(fl, fr))
 
 
-def _particle_split(fwd: NodalField, adj: NodalField, mu: np.ndarray, w: np.ndarray) -> dict:
+def photon_group_count(src: NodalField) -> int:
     """
-    Photon (groups 1..ELECTRON_GROUP_MIN-1) vs electron share of: the adjoint's
-    magnitude, the boundary term, and the forward current entering the faces.
+    Number of photon groups, read from the adjoint source: SCEPTRE's Q+ is zero on every
+    photon group and nonzero on the electron groups, which come last. Returns the count of
+    leading groups where Q+ is identically zero. Raises if Q+ is zero everywhere, or if a
+    zero group sits among the electron groups (then the split is not photons-then-electrons).
     """
-    n_ph = ELECTRON_GROUP_MIN - 1
+    nonzero = (np.any(src.left != 0, axis=(0, 2)) | np.any(src.right != 0, axis=(0, 2)))
+    if not nonzero.any():
+        raise ValueError("the adjoint source is zero in every group")
+    n_ph = int(np.argmax(nonzero))
+    if not nonzero[n_ph:].all():
+        gaps = (np.where(~nonzero[n_ph:])[0] + n_ph + 1).tolist()
+        raise ValueError(f"Q+ is zero in groups 1..{n_ph} (photons) but also in groups {gaps} after "
+                         "them; cannot tell photon from electron groups. Pass --n-photon-groups.")
+    return n_ph
+
+
+def resolve_photon_groups(src: NodalField, requested=None, cid: int = -1) -> int:
+    """requested (an int) if given, checked against the Q+ dump; otherwise the detected count."""
+    try:
+        detected = photon_group_count(src)
+    except ValueError as err:
+        if requested is None:
+            raise ValueError(f"case {cid}: {err}") from err
+        return int(requested)
+    if requested is not None and int(requested) != detected:
+        print(f"  WARNING case {cid}: --n-photon-groups {requested} but Q+ is zero in the first "
+              f"{detected} group(s); using {requested}.")
+        return int(requested)
+    return detected
+
+
+def _particle_split(fwd: NodalField, adj: NodalField, mu: np.ndarray, w: np.ndarray, n_ph: int) -> dict:
+    """
+    Photon (groups 1..n_ph) vs electron share of: the adjoint's magnitude, the boundary
+    term, and the forward current entering the faces.
+    """
     a_all = max(np.abs(adj.left).max(), np.abs(adj.right).max(), 1e-300)
     a_ph = max(np.abs(adj.left[:, :n_ph]).max(), np.abs(adj.right[:, :n_ph]).max()) if n_ph else 0.0
     wl = w * np.abs(mu) * (mu > 0)
@@ -664,8 +696,12 @@ CONVENTIONS = [  # (dump angle order, adjoint relabelled relative to forward)
 def main(data_dir: Path = DATA_DIR, out_dir: Path = OUT_DIR, adjoint_angles_reversed=None,
          q_mesh: str = "auto", angle_order: str = "auto", q_source: str = "volume",
          weight_sum: float = 2.0, source_term: str = "auto", reference_q=None,
-         parameterization: str = "fixed_outer_radius"):
+         parameterization: str = "fixed_outer_radius", n_photon_groups=None):
     """
+    n_photon_groups: groups 1..n are photons, the rest electrons; used to recognise an
+        electron-only adjoint. None (default) reads it from each case's Q+ dump, which is
+        zero on photon groups (19 in the original dumps, 30 with generate_samples.py's
+        spectrum). An int forces it; a mismatch with the dump is warned about.
     parameterization: "fixed_outer_radius" (default) computes dq/dt_v with the
         dielectric shrinking as the void grows and writes qoi_void_adjoint.txt.
         "independent" computes dq/dt_v, dq/dt_d and dq/dt_s with each thickness
@@ -844,6 +880,7 @@ def main(data_dir: Path = DATA_DIR, out_dir: Path = OUT_DIR, adjoint_angles_reve
 
     # ---- Pass 2: q and dq/dt_v under that convention. ----
     rows, src_levels, scales, meshes, identity_failures = [], [], [], [], []
+    photon_counts = set()
     geometry_rows = []
     for cid in sorted(case_key):
         t_v = case_key[cid]["Void_Thickness"]
@@ -878,7 +915,10 @@ def main(data_dir: Path = DATA_DIR, out_dir: Path = OUT_DIR, adjoint_angles_reve
             fwd, src, adj = relabel(fwd_raw, src_raw, adj_raw, *conv_use)
             q_b = sc["q_b"]
             print(f"  adjoint vacuum-face leak    = {sc['leak']:.2e}")
-            ps = _particle_split(fwd, adj, mu, w)
+            n_ph = resolve_photon_groups(src_raw, n_photon_groups, cid)
+            photon_counts.add(n_ph)
+            ps = _particle_split(fwd, adj, mu, w, n_ph)
+            print(f"  groups: {n_ph} photon, {fwd.left.shape[1] - n_ph} electron")
             print(f"  photon share: max|psi+| photon/all = {ps['adj_photon_rel']:.2e};  entering current "
                   f"photon {ps['jin_photon']:.3e}, electron {ps['jin_electron']:.3e};  boundary term "
                   f"photon {ps['bt_photon']:+.3e}, electron {ps['bt_electron']:+.3e}")
@@ -988,6 +1028,11 @@ def main(data_dir: Path = DATA_DIR, out_dir: Path = OUT_DIR, adjoint_angles_reve
               f"({min(scales):.6g} to {max(scales):.6g}). Either case_key.txt does not match "
               "the dumps, or each case is normalised by a different total length, in which "
               "case q itself is not comparable across cases.")
+    if len(photon_counts) > 1:
+        print(f"\nWARNING: the number of photon groups differs between cases ({sorted(photon_counts)}); "
+              "the runs do not share one group structure.")
+    elif photon_counts:
+        print(f"\nPhoton groups: {photon_counts.pop()} in every case with an adjoint flux")
     if len(set(meshes)) > 1:
         print("\nWARNING: the boundary identity picked different q meshes for different cases "
               f"({meshes}); q values are on mixed units. Force q_mesh='dump' or 'case_key'.")
@@ -1043,8 +1088,11 @@ if __name__ == "__main__":
                     choices=["fixed_outer_radius", "independent"],
                     help="independent: dq/dt_v, dq/dt_d, dq/dt_s with the core fixed and each "
                          "thickness free; writes qoi_geometry_adjoint.csv")
+    ap.add_argument("--n-photon-groups", type=int,
+                    help="groups 1..N are photons (default: read from the Q+ dump, zero on photon groups)")
     ap.add_argument("--out-dir", default=str(OUT_DIR))
     a = ap.parse_args()
     main(data_dir=a.data_dir, out_dir=a.out_dir, q_mesh=a.q_mesh, angle_order=a.angle_order,
          q_source=a.q_source, weight_sum=a.weight_sum, source_term=a.source_term,
-         reference_q=a.reference_q, parameterization=a.parameterization)
+         reference_q=a.reference_q, parameterization=a.parameterization,
+         n_photon_groups=a.n_photon_groups)

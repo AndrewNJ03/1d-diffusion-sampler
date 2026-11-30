@@ -144,10 +144,11 @@ def compute_field_by_block(case_params: dict, eps_teflon: float = EPS_TEFLON) ->
 # Electron current                                                           #
 # --------------------------------------------------------------------------- #
 
-def compute_electron_current(data: np.ndarray, mu: np.ndarray, w: np.ndarray):
+def compute_electron_current(data: np.ndarray, mu: np.ndarray, w: np.ndarray,
+                             n_photon_groups: int = N_PHOTON_GROUPS):
     """
     Per-element electron current  J(elem) = sum_g sum_a w_a * mu_a * psi(elem,g,a),
-    summed over electron energy groups only (photon groups excluded), using
+    summed over electron energy groups only (groups above n_photon_groups), using
     psi = (left_flux + right_flux) / 2 as the element-average angular flux.
 
     Returns (elem_ids, x_left, x_right, block_id, J), each length = n_elements,
@@ -157,7 +158,7 @@ def compute_electron_current(data: np.ndarray, mu: np.ndarray, w: np.ndarray):
     energy_group = data[:, COL_ENERGY_GROUP].astype(int)
     angle_idx = data[:, COL_ANGLE_IDX].astype(int)
 
-    electron_mask = (energy_group >= ELECTRON_GROUP_MIN) & (energy_group <= ELECTRON_GROUP_MAX)
+    electron_mask = energy_group > n_photon_groups
 
     psi = 0.5 * (data[:, COL_LEFT_FLUX] + data[:, COL_RIGHT_FLUX])
     weight = w[angle_idx] * mu[angle_idx]
@@ -185,10 +186,11 @@ def compute_electron_current(data: np.ndarray, mu: np.ndarray, w: np.ndarray):
 # Net charge                                                                  #
 # --------------------------------------------------------------------------- #
 
-def compute_net_charge(data: np.ndarray, case_params: dict, verbose: bool = False) -> float:
+def compute_net_charge(data: np.ndarray, case_params: dict, verbose: bool = False,
+                       n_photon_groups: int = N_PHOTON_GROUPS) -> float:
     """q_net = sum over Dielectric elements of E(block) * J(elem) * (x_right - x_left)."""
     mu, w = angle_quadrature_map()
-    elem_ids, x_left, x_right, block_id, J = compute_electron_current(data, mu, w)
+    elem_ids, x_left, x_right, block_id, J = compute_electron_current(data, mu, w, n_photon_groups)
     E_by_block = compute_field_by_block(case_params)
 
     diel_mask = np.isin(block_id, DIELECTRIC_BLOCKS)
@@ -210,7 +212,9 @@ def compute_net_charge(data: np.ndarray, case_params: dict, verbose: bool = Fals
 # Main                                                                        #
 # --------------------------------------------------------------------------- #
 
-def main(data_dir: Path = DATA_DIR, out_dir: Path = OUT_DIR):
+def main(data_dir: Path = DATA_DIR, out_dir: Path = OUT_DIR, n_photon_groups: int = N_PHOTON_GROUPS):
+    """n_photon_groups: groups 1..n are photons (19 in the original dumps; 30 for runs from
+    generate_samples.py's spectrum). Every higher group counts as electrons."""
     data_dir = Path(data_dir)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -220,6 +224,7 @@ def main(data_dir: Path = DATA_DIR, out_dir: Path = OUT_DIR):
     print("=" * 64)
     print(f"Data directory  : {data_dir}")
     print(f"Output directory: {out_dir}")
+    print(f"Photon groups   : 1..{n_photon_groups}; electron groups above")
 
     case_key = load_case_key(data_dir / "case_key.txt")
 
@@ -233,7 +238,9 @@ def main(data_dir: Path = DATA_DIR, out_dir: Path = OUT_DIR):
         params = case_key[case_id]
         print(f"\nCase {case_id:04d}  (void_thickness={params['Void_Thickness']:.6g})")
         data = load_case_csv(path)
-        q_net = compute_net_charge(data, params, verbose=True)
+        if data[:, COL_ENERGY_GROUP].max() <= n_photon_groups:
+            raise ValueError(f"{path.name} has no group above {n_photon_groups}; wrong --n-photon-groups?")
+        q_net = compute_net_charge(data, params, verbose=True, n_photon_groups=n_photon_groups)
         rows.append((case_id, params["Void_Thickness"], q_net))
 
     table = np.array(rows, dtype=float)
@@ -250,4 +257,11 @@ def main(data_dir: Path = DATA_DIR, out_dir: Path = OUT_DIR):
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser(description="q_net from forward angular-flux dumps")
+    ap.add_argument("data_dir", nargs="?", default=str(DATA_DIR))
+    ap.add_argument("--out-dir", default=str(OUT_DIR))
+    ap.add_argument("--n-photon-groups", type=int, default=N_PHOTON_GROUPS,
+                    help=f"groups 1..N are photons (default {N_PHOTON_GROUPS}; 30 with generate_samples.py)")
+    a = ap.parse_args()
+    main(a.data_dir, a.out_dir, a.n_photon_groups)

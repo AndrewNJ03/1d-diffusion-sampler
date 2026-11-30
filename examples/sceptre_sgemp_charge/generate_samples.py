@@ -34,6 +34,11 @@ Writes, to --out-dir:
                           values from high to low energy (same order as the edges).
   spectrum_edges_MeV.txt  the 31 group edges in MeV, high to low
   design_bounds.csv       name, lower, upper, sampled (1/0) for every input
+  case_key.txt            Case,Core_Thickness,Void_Thickness,Dielectric_Thickness,Shield_Thickness,
+                          the geometry table void_sensitivity.py, collect_exodus_results.py and
+                          extract_qoi.py read (core from --core-thickness)
+  case_manifest.csv       case_id, study (joint), role (train/test), as make_geometry_cases.py
+                          writes it; collect_exodus_results.py reads the roles from it
   spectra_samples.png     every sampled spectrum against the baseline and Fig. 2 (--plot)
 
 Group values (--units):
@@ -75,6 +80,11 @@ GROUP_COLUMNS = [f"g{k + 1}" for k in range(N_GROUPS)]
 # Baseline fit to SAND2014-15576 Fig. 2 (energies in keV).
 BASE = dict(E0=260.0, a=1.8, Ec=20.0, fK=0.15, r=0.12, E_Ka=57.5, E_Kb=66.0, sig=1.5)
 PHOTONS_PER_KRAD_CAF2 = 2.5e12  # photons/cm^2 per kRad(CaF2), 250-keV spectrum
+CORE_THICKNESS = 0.1            # as make_geometry_cases.py and the PITHON runs (core_thickness)
+# case_key.txt columns for the geometry inputs, in the format of make_geometry_cases.py.
+CASE_KEY_COLUMNS = dict(void_thickness="Void_Thickness", dielectric_thickness="Dielectric_Thickness",
+                        shield_thickness="Shield_Thickness")
+MANIFEST_COLUMNS = ["case_id", "study", "role", "fd_parent", "fd_param", "fd_sign", "fd_step"]
 
 # Design inputs and default bounds, in column order of cases.csv.
 # Thicknesses as in make_geometry_cases.py. Spectrum bounds are a band around the
@@ -220,8 +230,13 @@ def build_design(bounds, n_train, n_test=0, seed=1, n_candidates=200):
 # Output                                                             #
 # ------------------------------------------------------------------ #
 
-def write_cases(out_dir, X, roles, bounds, fixed, units, edges_mev=EDGES_MEV):
-    """Writes cases.csv, spectrum_edges_MeV.txt and design_bounds.csv; returns the spectra."""
+def write_cases(out_dir, X, roles, bounds, fixed, units, edges_mev=EDGES_MEV,
+                core_thickness=CORE_THICKNESS):
+    """
+    Writes cases.csv, spectrum_edges_MeV.txt, design_bounds.csv, case_key.txt and
+    case_manifest.csv; returns the spectra. case_key.txt is written only when all three
+    thicknesses are design inputs (sampled or fixed by equal bounds).
+    """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     names = list(bounds)
@@ -248,6 +263,19 @@ def write_cases(out_dir, X, roles, bounds, fixed, units, edges_mev=EDGES_MEV):
             w.writerow([k, f"{lo:.10g}", f"{hi:.10g}", int(hi > lo)])
         for k, v in fixed.items():
             w.writerow([k, f"{v:.10g}", f"{v:.10g}", 0])
+
+    if all(k in names for k in CASE_KEY_COLUMNS):
+        idx = [names.index(k) for k in CASE_KEY_COLUMNS]
+        with open(out / "case_key.txt", "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["Case", "Core_Thickness", *CASE_KEY_COLUMNS.values()])
+            for i, x in enumerate(X):    # same rounding as cases.csv, which the decks are built from
+                w.writerow([f"{i:04d}", f"{core_thickness:.10g}", *(f"{x[j]:.10g}" for j in idx)])
+        with open(out / "case_manifest.csv", "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(MANIFEST_COLUMNS)
+            for i, role in enumerate(roles):
+                w.writerow([i, "joint", role, "", "", "", ""])
     return S
 
 
@@ -320,6 +348,8 @@ def main(argv=None):
     ap.add_argument("--fixed", type=_fixed_arg, action="append", default=[],
                     metavar="NAME=VALUE",
                     help="constant column written to every case, e.g. core_radius=0.5 (repeatable)")
+    ap.add_argument("--core-thickness", type=float, default=CORE_THICKNESS,
+                    help=f"Core_Thickness written to case_key.txt (default {CORE_THICKNESS:g})")
     ap.add_argument("--plot", action="store_true", help="also write spectra_samples.png")
     args = ap.parse_args(argv)
 
@@ -333,7 +363,7 @@ def main(argv=None):
                  f"fix those with equal bounds instead")
 
     X, roles = build_design(bounds, args.n_train, args.n_test, args.seed, args.n_candidates)
-    write_cases(args.out_dir, X, roles, bounds, fixed, args.units)
+    write_cases(args.out_dir, X, roles, bounds, fixed, args.units, core_thickness=args.core_thickness)
     if args.plot:
         plot_spectra(Path(args.out_dir) / "spectra_samples.png", X, list(bounds))
 
@@ -342,6 +372,8 @@ def main(argv=None):
           f"{args.out_dir}/cases.csv")
     print(f"  sampled inputs ({len(sampled)}): {', '.join(sampled)}")
     print(f"  spectrum: {N_GROUPS} groups, units={args.units}, high to low energy")
+    print(f"  case_key.txt and case_manifest.csv (core thickness {args.core_thickness:g}) for "
+          "collect_exodus_results.py --design-dir and void_sensitivity.py")
 
 
 if __name__ == "__main__":
