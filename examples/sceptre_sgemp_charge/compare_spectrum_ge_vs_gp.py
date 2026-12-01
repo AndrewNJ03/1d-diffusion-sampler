@@ -83,6 +83,19 @@ def load_data(table_path, inputs="spectrum", allow_failed=False) -> dict:
                 case_ids=np.array([r["case_id"] for r in keep]))
 
 
+def hold_out(d: dict, fraction: float, seed: int = 0) -> None:
+    """Make a held-out set when the design has none (every role 'train'). With --splits the
+    comparison then redraws a test set of this size per split; without it this one is fixed."""
+    n = len(d["train"]) + len(d["test"])
+    n_test = int(round(fraction * n))
+    if not 0 < n_test < n - 1:
+        raise SystemExit(f"--test-fraction {fraction} leaves no usable train/test split of {n} cases")
+    idx = np.random.default_rng(seed).permutation(n)
+    d["test"], d["train"] = np.sort(idx[:n_test]), np.sort(idx[n_test:])
+    print(f"No 'test' roles in the table: holding out {n_test} of {n} usable cases "
+          f"(--test-fraction {fraction}).")
+
+
 # --------------------------------------------------------------------------- #
 # Gradients of the posterior means                                            #
 # --------------------------------------------------------------------------- #
@@ -306,6 +319,8 @@ def main(argv=None):
     ap.add_argument("--sizes", nargs="+", type=int, help="default: chosen from the training pool")
     ap.add_argument("--seeds", type=int, default=5, help="number of random training orders")
     ap.add_argument("--splits", type=int, help="redraw train and test this many times (replaces --seeds)")
+    ap.add_argument("--test-fraction", type=float, default=0.25,
+                    help="share of usable cases held out when the table has no 'test' roles (default: %(default)s)")
     ap.add_argument("--ge-noise", default="shared", choices=["shared", "per-dim"])
     ap.add_argument("--restarts", type=int, default=5)
     ap.add_argument("--n-jobs", type=int, default=1)
@@ -324,6 +339,8 @@ def main(argv=None):
 
     study = "spectrum" if a.inputs == "spectrum" else "spectrum_geometry"
     d = load_data(table_path, a.inputs, a.allow_failed)
+    if len(d["test"]) == 0:
+        hold_out(d, a.test_fraction)
     seeds = list(range(1, (a.splits or a.seeds) + 1))
     rows, preds = run_comparison(d, study, a.sizes, seeds, a.restarts, a.n_jobs, bool(a.splits), a.ge_noise)
     summary = summarize(rows)
