@@ -30,7 +30,7 @@ Regression in Non-Intrusive POD Reduced-Order Models}
 
 %%% Write text for abstract
 \Abstract{%
-Non-intrusive reduced-order models (ROMs) built from proper orthogonal decomposition (POD) and Gaussian process regression (GPR) replace an expensive coupled-physics solve with a cheap parameter-to-quantity-of-interest (QoI) surrogate, but a value-only GP extracts a single scalar per training solve. Gradient-enhanced GPR (GE-GPR) is a well-established remedy; the contribution here is the route by which the gradients are obtained. Holding the POD basis fixed turns each retained coefficient into a scalar QoI, so one adjoint solve per mode returns its exact derivative with respect to \emph{every} active parameter at once, reusing the factorization already paid for by the forward solve. Gradient cost therefore scales with the retained rank $R$, not the parameter count $p$, and the snapshot derivative field is never required, which makes the recipe portable to production transport codes where adjoints are routine but derivative fields are not. The construction is verified against exact adjoint gradients in a 1D one-group diffusion sandbox, on piecewise-constant material layers and on a smooth void/Teflon interface. Combining both into one 5-parameter case at a matched budget of $M{=}80$, GE-GPR cuts median field-reconstruction error by $77\%$ ($6.8\times10^{-4}$ vs.\ $3.0\times10^{-3}$) and lands $\sim3.5\times$ above the POD projection floor against $\sim15\times$ for standard GPR, a separation confirmed over five independent Latin hypercube designs; on the hardest single parameter it reaches standard GPR's converged accuracy with roughly an order of magnitude fewer solves. A SCEPTRE SGEMP charge-deposition problem gives a converged standard-GPR baseline ($\varepsilon_q\approx1.15\times10^{-3}$) as the first step toward a production multi-dimensional transport solve.
+Non-intrusive reduced-order models (ROMs) built from proper orthogonal decomposition (POD) and Gaussian process regression (GPR) replace an expensive coupled-physics solve with a cheap parameter-to-quantity-of-interest (QoI) surrogate, but a value-only GP extracts a single scalar per training solve. Gradient-enhanced GPR (GE-GPR) is a well-established remedy; the contribution here is the route by which the gradients are obtained. Holding the POD basis fixed turns each retained coefficient into a scalar QoI, so one adjoint solve per mode returns its exact derivative with respect to \emph{every} active parameter at once, reusing the factorization already paid for by the forward solve. Gradient cost therefore scales with the retained rank $R$, not the parameter count $p$, and the snapshot derivative field is never required, which makes the recipe portable to production transport codes where adjoints are routine but derivative fields are not. The construction is verified against exact adjoint gradients in a 1D one-group diffusion sandbox, on piecewise-constant material layers and on a smooth void/Teflon interface. Combining both into one 5-parameter case at a matched budget of $M{=}80$, GE-GPR cuts median field-reconstruction error by $77\%$ ($6.8\times10^{-4}$ vs.\ $3.0\times10^{-3}$) and lands $\sim3.5\times$ above the POD projection floor against $\sim15\times$ for standard GPR, a separation confirmed over five independent Latin hypercube designs; on the hardest single parameter it reaches standard GPR's converged accuracy with roughly an order of magnitude fewer solves. On a SCEPTRE SGEMP cable-charging problem, one adjoint solve per case supplies derivatives in all seven thickness and spectrum parameters, and GE-GPR [???] at an equal number of solves.
 }
 
 %%% List up to 5 keywords separated by a comma
@@ -96,10 +96,10 @@ The floor $\varepsilon_{\mathrm{proj}}$ is the error of rank-$R$ truncation alon
 The method is demonstrated on two solvers at opposite ends of the cost and verifiability scale:
 \begin{enumerate}
     \item a 1D, one-group neutron diffusion \emph{sandbox}: cheap enough to sweep exhaustively and simple enough that every adjoint sensitivity can be checked in closed form and by finite differences (Secs.~\ref{sec:sandbox}, \ref{sec:results-material}-\ref{sec:results-seeds});
-    \item SCEPTRE, Sandia's export-controlled multi-dimensional coupled electron-photon transport code, on a full multi-D SGEMP charge-deposition solve (Sec.~\ref{sec:sceptre}): a production code whose gradients cannot be verified by hand.
+    \item SCEPTRE, Sandia's export-controlled coupled electron-photon transport code, on an SGEMP cable-charging problem (Sec.~\ref{sec:sceptre}): a production code that cannot be differentiated by hand or by AD, but that already provides adjoint solves.
 \end{enumerate}
 
-The sandbox carries the GE-GPR comparison; SCEPTRE currently establishes the value-only baseline, with its adjoint output targeted for the December review. Because Eqs.~\eqref{eq:forward}-\eqref{eq:pod} are all the adjoint construction of Sec.~\ref{sec:adjoint} uses, moving between the two changes nothing in the method, only the routines supplying $\partial A/\partial\mu_j$ and $\partial s/\partial\mu_j$.
+Because Eqs.~\eqref{eq:forward}-\eqref{eq:pod} are all the adjoint construction of Sec.~\ref{sec:adjoint} uses, moving between the two changes nothing in the method, only the routines supplying $\partial A/\partial\mu_j$ and $\partial s/\partial\mu_j$.
 
 \subsection{The 1D Diffusion Sandbox}\label{sec:sandbox}
 
@@ -295,21 +295,68 @@ Nested prefixes of one LHS design confound the method with the design, since a f
 \label{fig:combined-lc}
 \end{figure}
 
-\subsection{SCEPTRE Secondary Problem}\label{sec:sceptre}
+\subsection{SCEPTRE SGEMP Problem}\label{sec:sceptre}
 
-Unlike the sandbox, SCEPTRE is a real, export-controlled code solving a full multi-dimensional coupled electron-photon transport problem. Its QoI, the net SGEMP direct-drive charge $q_{\mathrm{net}}(\mu)$, is scalar, so no POD stage is needed and the reported error is
+The sandbox tests the construction where every gradient can be checked exactly. The setting that motivates it is a production transport code. SCEPTRE \cite{sceptre} is Sandia's coupled electron-photon transport code. Here it models system-generated electromagnetic pulse (SGEMP) charging of a coaxial cable: a photon beam drives electrons across the void and dielectric gap between the center conductor and the shield, and the QoI is the charge this induces on the conductor. The cable cross section is solved as the mirrored slab Shield $\vert$ Dielectric $\vert$ Void $\vert$ Core $\vert$ Void $\vert$ Dielectric $\vert$ Shield, the same layout as the diffusion geometry case, with multigroup discrete-ordinates ($S_N$) transport in each solve.
+
+\textbf{Why adjoint gradients here.} SCEPTRE is export controlled and is run as a compiled code on Sandia systems. Its source cannot be instrumented for automatic differentiation, and an AD framework such as JAX would mean reimplementing the coupled multigroup $S_N$ solve. Finite differences need $p$ extra solves per sample for one-sided differences ($2p$ for central), each with its own step-size error at a moving material boundary. SCEPTRE does, however, already solve the adjoint transport equation and write the forward and adjoint angular fluxes. Those two outputs are all the construction of Sec.~\ref{sec:adjoint} requires.
+
+\textbf{QoI and gradients.} The QoI is a scalar, so $R=1$ and no POD stage is needed. It is the functional defined by SCEPTRE's adjoint source $Q^\dagger$,
 \begin{equation}
-    \varepsilon_q = \frac{\lVert \hat q_{\mathrm{net}} - q_{\mathrm{net}}\rVert_2}{\lVert q_{\mathrm{net}}\rVert_2}.
-    \label{eq:epsq}
+    q(\mu) = \big\langle Q^\dagger,\,\psi(\mu)\big\rangle,
+    \qquad
+    L^\dagger\psi^\dagger = Q^\dagger,
+    \label{eq:sceptre-q}
 \end{equation}
-Its adjoint sources exist but are deliberately not yet wired in, so every result here uses standard GPR only and sets the baseline the extension will be measured against.
+which is Eq.~\eqref{eq:adjoint} with $H^\top\psi_k$ replaced by $Q^\dagger$ ($c\,\mu_a$ on the electron groups across the gap). Seven parameters are active: the void, dielectric and shield thicknesses $(t_v,t_d,t_s)$, and four knobs $\theta$ of a parametric PITHON photon spectrum (endpoint $E_0$, roll-off $a$, low-energy cutoff $E_c$, K-line fraction $f_K$). Thickening layer $\ell$ inserts a thin slab of its material while everything outside translates rigidly. Only the inserted slab contributes, and using the adjoint equation removes every cross section:
+\begin{equation}
+    \frac{dq}{dt_\ell} = -\sum_{\mathrm{sides}}\;\sum_{g,a} w_a\,\mu_a\,\psi_{g,a}\,\frac{\partial\psi^\dagger_{g,a}}{\partial x}\bigg|_{x\in\ell}.
+    \label{eq:sceptre-dt}
+\end{equation}
+The spectrum knobs change only the incident beam, and $q$ is linear in it, so
+\begin{equation}
+    q = \sum_g I_g\,s_g(\theta),
+    \qquad
+    \frac{dq}{d\theta_k} = \sum_g I_g\,\frac{ds_g}{d\theta_k},
+    \label{eq:sceptre-spec}
+\end{equation}
+where $s_g$ is the beam strength in photon group $g$ and $I_g$, the incoming-boundary contraction of $\psi^\dagger$ with the beam's angular shape, is the charge per unit source in that group. Both gradients use the same pair $(\psi,\psi^\dagger)$. A GE-GPR training case therefore costs two solves and returns one value and seven derivatives; one-sided finite differences would need eight solves and central differences fifteen.
 
-On a $1000$-case void-thickness sweep (monoenergetic source, $80/20$ split), $\varepsilon_q$ falls from $1.65\times10^{-3}$ at $M{=}10$ to $1.25\times10^{-3}$ by $M{=}100$, then flattens at $\approx1.15\times10^{-3}$ from $M{\approx}200$, consistent with $q_{\mathrm{net}}$ being almost linear in void thickness. This is the first held-out accuracy result for a SCEPTRE-based QoI in this line of work; an almost-linear 1D map is where gradients helped least above, so a large GE-GPR gain should not be assumed.
+\textbf{Verification.} The boundary form of Eq.~\eqref{eq:identity}, $q=\sum_{\mathrm{incoming}}w_a\lvert\mu_a\rvert\,\psi^\dagger\psi_{\mathrm{in}}$, is checked on every real case, and cases that miss $\langle Q^\dagger,\psi\rangle$ by more than $5\%$ are dropped. Equations~\eqref{eq:sceptre-dt} and \eqref{eq:sceptre-spec} were checked against forward re-solves on a synthetic multigroup $S_N$ slab with SCEPTRE's angular quadrature and output format: thickness gradients agree with central differences to about $2\times10^{-8}$ and spectrum gradients to $3\times10^{-6}$, the finite-difference limit of the spectrum model itself. On SCEPTRE output, perturbed runs at $t_\ell\pm\delta$ give [???].
 
-The $1000$-case void/dielectric/shield grid ($10^3$ factorial, all three thicknesses active, $800/200$ split) behaves differently: $\varepsilon_q$ starts at $3.32\times10^{-3}$, roughly double, and is still declining at $M{=}800$ ($1.53\times10^{-3}$ at $M{=}200$, $1.38\times10^{-3}$ at $M{=}800$) where the single-parameter case plateaued at $M{\approx}200$. The slower convergence and higher error at every matched $M$ mark this as a genuinely harder map, making it, not the near-linear sweep, the more promising target for the extension.
+\textbf{Comparison.} Both surrogates see the same training and held-out cases, kernel family, hyperparameter bounds, jitter and restarts, repeated over [???] random splits. Because a GE-GPR case costs two solves and a GP case one, GE-GPR at $M$ cases is compared with the GP at $M$ (same cases) and at $2M$ (same solves). Table~\ref{tab:sceptre-ge} reports both, with the wall-clock cost of each stage.
 
 \begin{table}[!ht]
-\caption{Held-out $\varepsilon_q$ ($\times10^{-3}$) for the two SCEPTRE SGEMP datasets, standard GPR only, at matched training-set sizes. $M_{\max}$ is the largest budget each split allows ($800$).}
+\caption{SCEPTRE $p{=}7$ study: median held-out $\varepsilon_q$ over [???] splits ($N_{\mathrm{train}}=$ [???], $N_{\mathrm{test}}=$ [???]), and wall-clock cost per stage.}
+\label{tab:sceptre-ge}
+\begin{center}
+\small
+\begin{tabular}{lcccc}
+\hline
+ & $M{=}$[???] & [???] & [???] & [???] \\
+\hline
+GP, $M$ cases ($M$ solves)          & [???] & [???] & [???] & [???] \\
+GP, $2M$ cases ($2M$ solves)        & [???] & [???] & [???] & [???] \\
+GE-GPR, $M$ cases ($2M$ solves)     & [???] & [???] & [???] & [???] \\
+\hline
+\multicolumn{5}{l}{Forward solve [???]\,s; adjoint solve [???]\,s; gradient post-processing [???]\,s per case} \\
+\multicolumn{5}{l}{GP fit [???]\,s; GE-GPR fit [???]\,s at the largest $M$} \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+[??? Result paragraph: where GE-GPR beats the GP at equal solves, by how much, and where (if anywhere) it stops improving.]
+
+% Open item (2026-11-06, 50-case thickness study): GE-GPR flattened near
+% eps_q ~ 4e-3 while the GP kept improving. Rescaling dq/dt_s by 1/1.025 and
+% dq/dt_d by 1/1.087 removed the plateau, pointing to a small gradient bias.
+% Not confirmed by FD on real runs. Resolve before reporting numbers above.
+
+\textbf{Value-only baselines.} Two earlier $1000$-case SCEPTRE sweeps with a monoenergetic source and standard GPR only (Table~\ref{tab:sceptre}) set the reference. With void thickness alone ($80/20$ split), $\varepsilon_q$ falls from $1.65\times10^{-3}$ at $M{=}10$ to a plateau of $1.15\times10^{-3}$ by $M{\approx}200$, consistent with $q$ being nearly linear in $t_v$. On the $10^3$ void/dielectric/shield grid ($800/200$ split) it starts twice as high and is still falling at $M{=}800$, so adding dimensions makes the map measurably harder to learn from values alone.
+
+\begin{table}[!ht]
+\caption{Held-out $\varepsilon_q$ ($\times10^{-3}$) for the two value-only SCEPTRE datasets, standard GPR, at matched training-set sizes. $M_{\max}=800$.}
 \label{tab:sceptre}
 \begin{center}
 \small
@@ -323,7 +370,6 @@ Void/dielectric/shield (1000 cases, $p{=}3$) & $3.32$ & $1.62$ & $1.53$ & $1.53$
 \end{tabular}
 \end{center}
 \end{table}
-
 
 
 \section{Discussion}\label{sec:discussion}
@@ -345,7 +391,7 @@ GE-GPR is established prior art. The contribution here is the adjoint route to t
     \item \emph{No snapshot derivative fields.} $\partial y/\partial\mu$ is never required, which makes the recipe portable to a production transport code that exposes adjoint solves but not derivative fields.
 \end{enumerate}
 
-Verified against exact adjoint gradients in the diffusion sandbox, the surrogate cut median $\varepsilon_y$ by $76.8\%$ on a combined 5-parameter problem at matched budget, strengthening to $85.1\%$ (range $72.6$-$89.0\%$) across five independent LHS designs; on the source term the saving was roughly an order of magnitude in solves. Two real SCEPTRE datasets (Table~\ref{tab:sceptre}) gave this work its first held-out baselines outside the sandbox; the harder 3-parameter grid is the target for the extension.
+Verified against exact adjoint gradients in the diffusion sandbox, the surrogate cut median $\varepsilon_y$ by $76.8\%$ on a combined 5-parameter problem at matched budget, strengthening to $85.1\%$ (range $72.6$-$89.0\%$) across five independent LHS designs; on the source term the saving was roughly an order of magnitude in solves. On SCEPTRE, where neither AD nor hand differentiation is available, the same recipe gave all seven gradients from one adjoint solve per case, and GE-GPR [???] (Table~\ref{tab:sceptre-ge}).
 
 Future work follows from the limitations above:
 \begin{enumerate}
@@ -353,7 +399,7 @@ Future work follows from the limitations above:
     \item controlling the augmented kernel's cubic cost with sparse or weighted GEK variants \cite{han_wgek,bouhlel_gek};
     \item a multi-output GP in place of one GP per mode;
     \item charging basis and regression to one budget to measure end-to-end ROM cost;
-    \item for December, wiring SCEPTRE's adjoint into GE-GPR and running the full pipeline on a multi-dimensional transport solve.
+    \item extending the SCEPTRE study to multi-dimensional geometry, where a field-valued QoI brings back the POD stage.
 \end{enumerate}
 
 \section*{ACKNOWLEDGEMENTS}

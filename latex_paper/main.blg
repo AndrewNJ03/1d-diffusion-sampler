@@ -3,44 +3,44 @@ Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
 The top-level auxiliary file: main.aux
 The style file: ANStopical.bst
 Database file #1: main.bib
-You've used 9 entries,
+You've used 10 entries,
             2351 wiz_defined-function locations,
-            571 strings with 5757 characters,
-and the built_in function-call counts, 5196 in all, are:
-= -- 443
-> -- 87
-< -- 12
-+ -- 33
-- -- 24
-* -- 391
-:= -- 569
-add.period$ -- 36
-call.type$ -- 9
+            577 strings with 5858 characters,
+and the built_in function-call counts, 5422 in all, are:
+= -- 458
+> -- 91
+< -- 13
++ -- 35
+- -- 25
+* -- 399
+:= -- 600
+add.period$ -- 40
+call.type$ -- 10
 change.case$ -- 2
 chr.to.int$ -- 0
-cite$ -- 9
-duplicate$ -- 524
-empty$ -- 522
-format.name$ -- 30
-if$ -- 1164
+cite$ -- 10
+duplicate$ -- 552
+empty$ -- 544
+format.name$ -- 31
+if$ -- 1211
 int.to.chr$ -- 0
-int.to.str$ -- 9
-missing$ -- 77
-newline$ -- 51
-num.names$ -- 9
-pop$ -- 113
+int.to.str$ -- 10
+missing$ -- 84
+newline$ -- 56
+num.names$ -- 10
+pop$ -- 125
 preamble$ -- 1
 purify$ -- 0
 quote$ -- 0
-skip$ -- 123
+skip$ -- 124
 stack$ -- 0
 substring$ -- 512
-swap$ -- 290
-text.length$ -- 12
+swap$ -- 308
+text.length$ -- 13
 text.prefix$ -- 0
 top$ -- 0
 type$ -- 0
 warning$ -- 0
-while$ -- 33
-width$ -- 10
-write$ -- 101
+while$ -- 34
+width$ -- 12
+write$ -- 112
