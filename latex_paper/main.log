@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.9.8)  1 DEC 2026 13:37
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.9.8)  1 DEC 2026 16:37
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -845,18 +845,14 @@ LaTeX Font Info:    Font shape `OT1/ntxtlf/m/n' will be
 (Font)              scaled to size 10.0pt on input line 45.
 LaTeX Font Info:    Font shape `OT1/ntxtlf/m/it' will be
 (Font)              scaled to size 10.0pt on input line 45.
-
-Overfull \vbox (8.31795pt too high) has occurred while \output is active []
-
-
-[1
+ [1
 
 {/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map}{/usr/share/texlive/texmf-di
 st/fonts/enc/dvips/newtx/ntx-ot1-tlf.enc}{/usr/share/texmf/fonts/enc/dvips/tex-
 gyre/q-ts1.enc}]
 LaTeX Font Info:    Trying to load font information for OT1+ntxtt on input line
  85.
- (/usr/share/texlive/texmf-dist/tex/latex/newtx/ot1ntxtt.fd
+(/usr/share/texlive/texmf-dist/tex/latex/newtx/ot1ntxtt.fd
 File: ot1ntxtt.fd 2012/04/20 v3.1
 )
 LaTeX Font Info:    Font shape `OT1/ntxtt/m/n' will be
@@ -869,37 +865,37 @@ rnel GP per re-tained mode (scikit-learn's \OT1/ntxtt/m/n/11 Gaussian-
 
 [2]
 LaTeX Font Info:    Font shape `TS1/ntxtlf/m/n' will be
-(Font)              scaled to size 11.0pt on input line 114.
+(Font)              scaled to size 11.0pt on input line 112.
  [3] [4]
 LaTeX Font Info:    Font shape `OT1/ntxtlf/m/n' will be
-(Font)              scaled to size 6.1pt on input line 213.
+(Font)              scaled to size 6.1pt on input line 190.
  [5]
 LaTeX Font Info:    Font shape `OT1/ntxtlf/m/it' will be
-(Font)              scaled to size 9.0pt on input line 255.
- [6]
+(Font)              scaled to size 9.0pt on input line 230.
+
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [7]
-<figures/combined_learning_curve.png, id=183, 578.16pt x 361.35pt>
+ [6]
+<figures/combined_learning_curve.png, id=164, 578.16pt x 361.35pt>
 File: figures/combined_learning_curve.png Graphic file (type png)
 <use figures/combined_learning_curve.png>
 Package pdftex.def Info: figures/combined_learning_curve.png  used on input lin
-e 292.
+e 265.
 (pdftex.def)             Requested size: 179.22774pt x 112.0187pt.
-<figures/combined_seed_repeats.png, id=185, 462.528pt x 317.988pt>
+<figures/combined_seed_repeats.png, id=166, 462.528pt x 317.988pt>
 File: figures/combined_seed_repeats.png Graphic file (type png)
 <use figures/combined_seed_repeats.png>
 Package pdftex.def Info: figures/combined_seed_repeats.png  used on input line 
-293.
+266.
 (pdftex.def)             Requested size: 162.93173pt x 112.0187pt.
 LaTeX Font Info:    Font shape `OT1/ntxtlf/b/it' will be
-(Font)              scaled to size 11.0pt on input line 294.
+(Font)              scaled to size 11.0pt on input line 267.
 
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [8 <./figures/combined_learning_curve.png> <./figures/combined_seed_repeats.pn
+ [7 <./figures/combined_learning_curve.png> <./figures/combined_seed_repeats.pn
 g>]
-[9] [10] (./main.bbl [11]) [12]
+[8] [9] (./main.bbl) [10]
 
 enddocument/afterlastpage: lastpage setting LastPage.
 (./main.aux)
@@ -911,13 +907,13 @@ Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: 2A02E2FE2D10545599BC596503ED4683;2441.
  ) 
 Here is how much of TeX's memory you used:
- 18731 strings out of 476182
- 299776 string characters out of 5795596
- 1943975 words of memory out of 5000000
- 40311 multiletter control sequences out of 15000+600000
- 645931 words of font info for 205 fonts, out of 8000000 for 9000
+ 18702 strings out of 476182
+ 299510 string characters out of 5795596
+ 1944975 words of memory out of 5000000
+ 40303 multiletter control sequences out of 15000+600000
+ 645335 words of font info for 203 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
- 95i,11n,131p,1821b,593s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 95i,11n,131p,1435b,480s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/share/texlive/texmf-dist/fonts/type1/public/newtx/NewTXMI.pfb></usr/sha
 re/texlive/texmf-dist/fonts/type1/public/newtx/NewTXMI5.pfb></usr/share/texlive
 /texmf-dist/fonts/type1/public/newtx/NewTXMI7.pfb></usr/share/texmf/fonts/type1
@@ -929,10 +925,10 @@ texlive/texmf-dist/fonts/type1/public/newtx/txsys.pfb></usr/share/texlive/texmf
 type1/public/newtx/ztmb.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/n
 ewtx/ztmbi.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/newtx/ztmr.pfb
 ></usr/share/texlive/texmf-dist/fonts/type1/public/newtx/ztmri.pfb>
-Output written on main.pdf (12 pages, 413782 bytes).
+Output written on main.pdf (10 pages, 404325 bytes).
 PDF statistics:
- 318 PDF objects out of 1000 (max. 8388607)
- 271 compressed objects within 3 object streams
- 84 named destinations out of 1000 (max. 500000)
+ 280 PDF objects out of 1000 (max. 8388607)
+ 235 compressed objects within 3 object streams
+ 65 named destinations out of 1000 (max. 500000)
  123 words of extra memory for PDF output out of 10000 (max. 10000000)
 

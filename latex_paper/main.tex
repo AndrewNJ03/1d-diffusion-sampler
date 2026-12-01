@@ -30,7 +30,7 @@ Regression in Non-Intrusive POD Reduced-Order Models}
 
 %%% Write text for abstract
 \Abstract{%
-Non-intrusive reduced-order models (ROMs) built from proper orthogonal decomposition (POD) and Gaussian process regression (GPR) replace an expensive coupled-physics solve with a cheap parameter-to-quantity-of-interest (QoI) surrogate, but a value-only GP extracts a single scalar per training solve. Gradient-enhanced GPR (GE-GPR) is a well-established remedy; the contribution here is the route by which the gradients are obtained. Holding the POD basis fixed turns each retained coefficient into a scalar QoI, so one adjoint solve per mode returns its exact derivative with respect to \emph{every} active parameter at once, reusing the factorization already paid for by the forward solve. Gradient cost therefore scales with the retained rank $R$, not the parameter count $p$, and the snapshot derivative field is never required, which makes the recipe portable to production transport codes where adjoints are routine but derivative fields are not. The construction is verified against exact adjoint gradients in a 1D one-group diffusion sandbox, on piecewise-constant material layers and on a smooth void/Teflon interface. Combining both into one 5-parameter case at a matched budget of $M{=}80$, GE-GPR cuts median field-reconstruction error by $77\%$ ($6.8\times10^{-4}$ vs.\ $3.0\times10^{-3}$) and lands $\sim3.5\times$ above the POD projection floor against $\sim15\times$ for standard GPR, a separation confirmed over five independent Latin hypercube designs; on the hardest single parameter it reaches standard GPR's converged accuracy with roughly an order of magnitude fewer solves. On a SCEPTRE SGEMP cable-charging problem, one adjoint solve per case supplies derivatives in all seven thickness and spectrum parameters, and GE-GPR cuts held-out error by $58$ to $67\%$ at an equal number of solves.
+Non-intrusive reduced-order models (ROMs) built from proper orthogonal decomposition (POD) and Gaussian process regression (GPR) replace an expensive coupled-physics solve with a cheap parameter-to-quantity-of-interest (QoI) surrogate, but a value-only GP extracts a single scalar per training solve. Gradient-enhanced GPR (GE-GPR) is a well-established remedy; the contribution here is the route by which the gradients are obtained. Holding the POD basis fixed turns each retained coefficient into a scalar QoI, so one adjoint solve per mode returns its exact derivative with respect to \emph{every} active parameter at once, reusing the factorization already paid for by the forward solve. Gradient cost therefore scales with the retained rank $R$, not the parameter count $p$, and the snapshot derivative field is never required, which makes the recipe portable to production transport codes where adjoints are routine but derivative fields are not. In a 1D diffusion sandbox, where every gradient is verified exactly, GE-GPR cuts median field-reconstruction error by $77\%$ on a combined 5-parameter case at matched budget, a gain confirmed over five independent designs. On a SCEPTRE SGEMP cable-charging problem, one adjoint solve per case supplies derivatives in all seven thickness and spectrum parameters at about $1.1$ forward-solve costs, and GE-GPR cuts held-out error by $31$ to $58\%$ at an equal number of solves.
 }
 
 %%% List up to 5 keywords separated by a comma
@@ -99,8 +99,6 @@ The method is demonstrated on two solvers at opposite ends of the cost and verif
     \item SCEPTRE, Sandia's export-controlled coupled electron-photon transport code, on an SGEMP cable-charging problem (Sec.~\ref{sec:sceptre}): a production code that cannot be differentiated by hand or by AD, but that already provides adjoint solves.
 \end{enumerate}
 
-Because Eqs.~\eqref{eq:forward}-\eqref{eq:pod} are all the adjoint construction of Sec.~\ref{sec:adjoint} uses, moving between the two changes nothing in the method, only the routines supplying $\partial A/\partial\mu_j$ and $\partial s/\partial\mu_j$.
-
 \subsection{The 1D Diffusion Sandbox}\label{sec:sandbox}
 
 The sandbox solves a 1D, one-group neutron diffusion problem,
@@ -128,13 +126,7 @@ All three coefficients are cell-wise arrays at cell centers $x_i$, with no sub-c
 \end{equation}
 for $v\in\{D,\Sigma_a,q\}$ within the shell $r_i\in[r_{\mathrm{core}},r_{\mathrm{core}}+w_{\mathrm{shell}}]$, and fixed core and shield values outside it. One switch for all three keeps a single $(a,b)$ pair, so the same two derivatives $\partial\sigma/\partial a$ and $\partial\sigma/\partial b$ propagate to every coefficient field.
 
-In the assembled system $\Sigma_a$ and $q$ enter cell-locally, while $D$ enters only through the interior-face conductances
-\begin{equation}
-    \beta_{i+1/2} = \frac{2\,d_i d_{i+1}}{d_i+d_{i+1}},
-    \qquad d_i = \frac{D_i}{\Delta x_i},
-    \label{eq:beta}
-\end{equation}
-a harmonic mean of half-cell conductances. That distinction is what makes the $D$ sensitivity of Sec.~\ref{sec:adjoint} more involved than the other two.
+In the assembled system $\Sigma_a$ and $q$ enter cell-locally, while $D$ enters only through harmonic-mean conductances on the interior faces.
 
 
 \section{Adjoint Sensitivities of the POD Coefficients}\label{sec:adjoint}
@@ -172,36 +164,21 @@ which is used below as a verification identity. Everything case-specific then re
     \label{eq:dsig}
 \end{align}
 
-The diffusion-coefficient sensitivity takes more work, since $D$ enters only through the face conductances of Eq.~\eqref{eq:beta}. Differentiating that harmonic mean gives
-\begin{equation}
-    \frac{\partial\beta_{i+1/2}}{\partial D_i} = \frac{2\,d_{i+1}^2}{\left(d_i+d_{i+1}\right)^2\Delta x_i},
-    \label{eq:dbeta}
-\end{equation}
-and symmetrically for $D_{i+1}$. Assembling these face terms into $\partial A/\partial D_m$ over the faces bordering layer $m$ and contracting as in Eq.~\eqref{eq:adjoint} gives
-\begin{equation}
-    \frac{\partial\alpha_k}{\partial D_m} = -\,\lambda_k^\top \frac{\partial A}{\partial D_m}\,\phi .
-    \label{eq:dD}
-\end{equation}
+For $D_m$, the derivatives of the face conductances bordering layer $m$ are assembled into $\partial A/\partial D_m$, and $\partial\alpha_k/\partial D_m=-\lambda_k^\top(\partial A/\partial D_m)\phi$.
 
 \textbf{Geometry case.} Differentiating the blend of Eq.~\eqref{eq:blend} through the logistic switch gives smooth per-cell ``direction vectors'' $\partial(D,\Sigma_a,q)/\partial a$ and $\partial(D,\Sigma_a,q)/\partial b$ in place of the layer indicator above; assembling $\partial A/\partial\mu_j$ and $\partial s/\partial\mu_j$ from them, Eq.~\eqref{eq:adjoint} applies unchanged. Because that construction is generic to any per-cell derivative field, the same code extends without modification to material parameters promoted from fixed constants to active dimensions (Sec.~\ref{sec:results-combined}).
 
-\textbf{Verification.} Every sensitivity above is checked three ways, identically in both test cases:
-\begin{enumerate}
-    \item an \emph{identity check}, comparing $\alpha_k=\lambda_k^\top s$ from Eq.~\eqref{eq:identity} against the direct projection $\alpha_k=\psi_k^\top y$, which must agree to solver tolerance;
-    \item a \emph{finite-difference check} against a centered difference over a small parameter perturbation;
-    \item a \emph{1D sweep} of $\alpha_k(\mu)$ with the adjoint-predicted tangent line overlaid at several expansion points.
-\end{enumerate}
-The first two run on every case below (identity error $\sim10^{-11}$, finite-difference agreement $\sim10^{-5}$ relative); the sweep is a per-parameter diagnostic.
+\textbf{Verification.} On every diffusion case, $\alpha_k=\lambda_k^\top s$ from Eq.~\eqref{eq:identity} matches the direct projection $\psi_k^\top y$ to $\sim10^{-11}$, and every sensitivity matches a centered finite difference to $\sim10^{-5}$ relative.
 
 
 \section{Gradient-Enhanced Gaussian Process Regression}\label{sec:gegpr}
 
-The estimator is standard \cite{morris_derivatives,ulaganathan_gek}; this section fixes notation and the implementation choices the results depend on. A GP is closed under differentiation, so if $\alpha_k(\mu)\sim\mathcal{GP}(0,k(\mu,\mu'))$ the joint distribution of $\alpha_k$ and $\partial\alpha_k/\partial\mu$ is itself Gaussian, with covariance blocks obtained by differentiating the kernel. Training on values and gradients together is therefore not an approximation bolted onto a value-only GP; it is the same model, conditioned on more of what it already implies. Feeding gradients in as extra features would discard the cross-covariance $\mathrm{Cov}(\alpha_k,\partial\alpha_k/\partial\mu_m)$ that makes a gradient informative about \emph{nearby} function values. Stacking values and gradients into one observation vector,
+The estimator is standard \cite{morris_derivatives,ulaganathan_gek}; this section fixes notation and the implementation choices the results depend on. A GP is closed under differentiation, so if $\alpha_k(\mu)\sim\mathcal{GP}(0,k(\mu,\mu'))$ the joint distribution of $\alpha_k$ and $\partial\alpha_k/\partial\mu$ is itself Gaussian, with covariance blocks obtained by differentiating the kernel. Stacking values and gradients into one observation vector,
 \begin{equation}
     y_{\mathrm{aug}} = \begin{bmatrix} \alpha_k \\[2pt] \partial\alpha_k/\partial\mu \end{bmatrix},
     \label{eq:yaug}
 \end{equation}
-under one augmented kernel is what preserves it.
+under one augmented kernel keeps the value-gradient cross-covariance that makes a gradient informative about nearby values.
 
 For an ARD-RBF kernel $k(x,x')=\sigma_f^2\exp\!\left(-\tfrac12\sum_j r_j^2/\ell_j^2\right)$ with $r_j=x_j-x_j'$, the value-value block is $k$ itself and the other two are
 \begin{align}
@@ -225,19 +202,17 @@ and $K_{\mathrm{aug}}$ can become ill-conditioned when length scales shrink rela
     \frac{\mu_j^{\max}-\mu_j^{\min}}{\sigma_{\alpha_k}},
     \label{eq:chainrule}
 \end{equation}
-with $x_j=(\mu_j-\mu_j^{\min})/(\mu_j^{\max}-\mu_j^{\min})$. This is a silent failure mode worth stating: an inconsistently scaled gradient is still a valid-looking number, and a GE-GP trained on one will fit, report a finite marginal likelihood, and simply predict badly. A value-only GP has no such coupling and gives no warning.
+with $x_j=(\mu_j-\mu_j^{\min})/(\mu_j^{\max}-\mu_j^{\min})$. A wrongly scaled gradient still yields a finite marginal likelihood and simply predicts badly, so this step needs care.
 
-\textbf{Hyperparameters and conditioning.} The terms $\sigma_{nf}$ and $\sigma_{nd}$ in $K_{\mathrm{aug}}$ are independent observation-noise standard deviations on the standardized values and on the scaled derivatives of Eq.~\eqref{eq:chainrule}; keeping them separate lets the fit express that values and slopes carry different effective noise once scaled. Both are learned alongside $(\sigma_f,\ell_1,\dots,\ell_{p_{\mathrm{act}}})$ by maximizing the augmented log marginal likelihood with L-BFGS-B in log space, initialized at $10^{-3}$ and bounded to $[e^{-10},1]$, with $\log\sigma_f$ and $\log\ell_j$ in $[-5,5]$; a separate \emph{fixed} jitter of $10^{-6}$ conditions the Cholesky. The value-only baseline uses the matching scikit-learn kernel (constant $\times$ ARD-RBF $+$ white noise, variance bounded below at $10^{-6}$) on the same targets, so any accuracy difference isolates the effect of adding gradients.
+\textbf{Hyperparameters and conditioning.} Separate noise terms $\sigma_{nf}$ and $\sigma_{nd}$ on values and scaled derivatives are learned with $(\sigma_f,\ell_j)$ by L-BFGS-B in log space ($\sigma_n\in[e^{-10},1]$, $\log\sigma_f,\log\ell_j\in[-5,5]$), with a fixed jitter of $10^{-6}$. The value-only baseline uses the matching scikit-learn kernel (constant $\times$ ARD-RBF $+$ white noise, variance bounded below at $10^{-6}$) on the same targets, so any accuracy difference isolates the effect of adding gradients.
 
-Since scikit-learn cannot take derivative observations, the implementation (\texttt{GEGaussianProcess}) is our own: an enabling detail rather than a contribution, reused unmodified across every case below.
+Since scikit-learn cannot take derivative observations, the GE-GPR implementation is our own, reused unmodified in every case below.
 
 \section{Results}\label{sec:results}
 
 Every diffusion case uses a uniform $N=200$-cell mesh, a QoI window $x\in[3,7]$, an energy cutoff $\eta=99.999\%$ setting the POD rank $R$, and Latin hypercube (LHS) sampling of $\mu$, so results sit on a directly comparable footing.
 
-Two sample counts must be kept distinct. $M_{\mathrm{POD}}$ snapshots build the basis $\Psi$ once, by thin SVD, and it is then frozen; $M$ of those same snapshots (the first $M$ of the design, so increasing $M$ nests) fit the surrogate, with both surrogates seeing the same $M$ points. A disjoint set of $M_{\mathrm{test}}$ snapshots is held out and enters neither the basis nor the fit, while the remaining $M_{\mathrm{POD}}-M$ contribute to the basis only and are \emph{not} a test set.
-
-Every learning curve is therefore a \emph{fixed-basis regression sample-efficiency study}: it measures how many solves the regression stage needs on an already-converged basis, and does not charge basis construction to either surrogate. Table~\ref{tab:allcases} gives the per-case budgets and results against each case's floor, Eq.~\eqref{eq:epsproj}; the combined case's smaller $M$ is a cost decision, since at $p_{\mathrm{act}}=5$ the augmented Gram matrix is already $6\times$ wider at equal $M$.
+$M_{\mathrm{POD}}$ snapshots build the basis once; the first $M$ of them (nested as $M$ grows) train both surrogates, and a disjoint set of $M_{\mathrm{test}}$ snapshots is held out. Each learning curve therefore measures the regression stage on a converged basis, without charging basis construction to either surrogate. Table~\ref{tab:allcases} gives the per-case budgets and results against each case's floor, Eq.~\eqref{eq:epsproj}; the combined case's smaller $M$ is a cost decision, since at $p_{\mathrm{act}}=5$ the augmented Gram matrix is already $6\times$ wider at equal $M$.
 
 \subsection{Material-Layer Case}\label{sec:results-material}
 
@@ -270,13 +245,11 @@ all five \hfill ($1.96\times10^{-4}$)                                          &
 
 The strongest improvement is for the source term $q$, a $95.4\%$ reduction. GE-GPR reaches $\varepsilon_y\approx4.8\times10^{-6}$ at $M{=}10$, already better than standard GPR's converged $M{=}250$ value of $3.0\times10^{-5}$, so it matches or beats standard GPR with roughly an order of magnitude fewer solves. Standard GPR stays above $3\times10^{-5}$ across the whole budget, well short of that case's $2.7\times10^{-7}$ floor; GE-GPR closes most of the remaining distance.
 
-The $\varepsilon_{\mathrm{proj}}$ column identifies the apparent $\sim3\times10^{-5}$ floor in the $D$ row as that case's rank-$2$ projection floor, not a property of either regressor, of the noise kernel (whose optimized level sits well below it), or of a hyperparameter bound. Both surrogates sit at it, so the $1.0\%$ ``improvement'' measures standard GPR's residual gap rather than what gradients are worth; the same holds for $\Sigma_a$. The converged number thus understates the $D$ case, where gradients help early but not asymptotically: GE-GPR is at the floor from $M{=}10$ onward, while standard GPR needs $M\approx200$ ($5.4\times10^{-5}$ at $M{=}10$, $3.4\times10^{-5}$ at $M{=}50$). That $\partial\alpha_k/\partial D_m$ is least informative is consistent with Sec.~\ref{sec:adjoint}: it is the one sensitivity that is not a simple linear functional of $\lambda_k$.
+For $D$ both surrogates end at the rank-2 projection floor, so the $1.0\%$ entry understates the gain: GE-GPR is at the floor from $M{=}10$, while standard GPR needs $M\approx200$ ($5.4\times10^{-5}$ at $M{=}10$).
 
 \subsection{Geometry Case}\label{sec:results-geometry}
 
-With only the interface location $b$ (void\_thickness $\in[0.001,0.25]$) active and steepness fixed at $a{=}200$, mode 1 carries $99.99\%$ of the SVD energy and GE-GPR shows essentially \emph{no} benefit: the map is smooth and the design dense enough that a value-only GP already resolves it to the projection floor. Steepness alone gives the same null result, and with both active the surrogates reach the same median error at matched $M{=}100$. All three geometry rows sit at their floor, so the zeros are \emph{saturation rather than failure}.
-
-The two-parameter row nonetheless hides faster early convergence: GE-GPR settles at the floor by $M{\approx}30$ to $40$, while standard GPR does not close the gap until $M{\approx}75$ to $100$ (at $M{=}10$ the two are at $1.32$ and $1.37\times10^{-3}$, both noisy below $M{\approx}20$). Gradients here buy \emph{faster convergence to the POD floor}, not a lower floor, a distinct mechanism from the combined case.
+All three geometry rows sit at their projection floor for both surrogates: the maps are smooth enough that a value-only GP resolves them. With both parameters active, GE-GPR reaches the floor by $M{\approx}30$ to $40$ against $M{\approx}75$ to $100$ for standard GPR, so gradients buy faster convergence here, not a lower floor.
 
 \subsection{Combined Case}\label{sec:results-combined}
 
@@ -322,84 +295,45 @@ The spectrum knobs change only the incident beam, and $q$ is linear in it, so
 \end{equation}
 where $s_g$ is the beam strength in photon group $g$ and $I_g$, the incoming-boundary contraction of $\psi^\dagger$ with the beam's angular shape, is the charge per unit source in that group. Both gradients use the same pair $(\psi,\psi^\dagger)$. A GE-GPR training case therefore costs two solves and returns one value and seven derivatives; one-sided finite differences would need eight solves and central differences fifteen.
 
-\textbf{Verification.} The boundary form of Eq.~\eqref{eq:identity}, $q_b=\sum_{\mathrm{incoming}}w_a\lvert\mu_a\rvert\,\psi^\dagger\psi_{\mathrm{in}}$, is checked on every case. Equations~\eqref{eq:sceptre-dt} and \eqref{eq:sceptre-spec} were first checked against forward re-solves on a synthetic multigroup $S_N$ slab with SCEPTRE's angular quadrature and output format: thickness gradients agree with central differences to about $2\times10^{-8}$ and spectrum gradients to $3\times10^{-6}$, the finite-difference limit of the spectrum model itself. On the SCEPTRE runs, $q_b$ exceeds $\langle Q^\dagger,\psi\rangle$ by a nearly constant $10^{-11}$ to $3\times10^{-10}$ (median $8\times10^{-11}$, about $0.6\%$ of a typical $\lvert q\rvert$), and the charge rebuilt from the spectrum, $\sum_g I_g s_g$, matches $q_b$ to a median $9\times10^{-4}$ (worst $3\times10^{-3}$). The fitted incoming photon flux matches the prescribed beam to $3\times10^{-3}$ or better in groups 1 to 25; below $25$~keV the dumped boundary value falls a few percent short, because those photons are absorbed within the first shield element. [??? Finite-difference check on perturbed SCEPTRE runs.]
+\textbf{Verification.} The boundary form of Eq.~\eqref{eq:identity}, $q_b=\sum_{\mathrm{incoming}}w_a\lvert\mu_a\rvert\,\psi^\dagger\psi_{\mathrm{in}}$, is checked on every case. Equations~\eqref{eq:sceptre-dt} and \eqref{eq:sceptre-spec} were first checked against forward re-solves on a synthetic multigroup $S_N$ slab with SCEPTRE's angular quadrature and output format: thickness gradients agree with central differences to about $2\times10^{-8}$ and spectrum gradients to $3\times10^{-6}$, the finite-difference limit of the spectrum model itself. On the SCEPTRE runs, $q_b$ exceeds $\langle Q^\dagger,\psi\rangle$ by a nearly constant $10^{-11}$ to $3\times10^{-10}$ (median $8\times10^{-11}$, under $1\%$ of the median $\lvert q\rvert$), and the charge rebuilt from the spectrum, $\sum_g I_g s_g$, matches $q_b$ to a median $9\times10^{-4}$ (worst $3\times10^{-3}$). The fitted incoming photon flux matches the prescribed beam to $3\times10^{-3}$ or better in groups 1 to 25; below $25$~keV the dumped boundary value falls a few percent short, because those photons are absorbed within the first shield element. No finite-difference check on perturbed SCEPTRE runs was made; on the real runs the gradients are checked only through the identity, the beam fit and the agreement of $\sum_g I_g s_g$ with $q_b$.
 
-\textbf{Study.} $200$ cases were drawn by Latin hypercube over the seven inputs and each was run forward and adjoint. Cases whose two forms of $q$ differ by more than $5\%$ were set aside; the $27$ such cases all have $\lvert q\rvert<10^{-9}$, where the constant offset above is a large fraction of $q$, so the remaining $173$ cases are used. [??? update if rerun with an absolute tolerance.] Each of $10$ splits holds out $43$ cases at random and trains on nested subsets of the other $130$. Both surrogates see the same cases, kernel family, hyperparameter bounds, jitter and restarts. Because a GE-GPR case costs two solves and a GP case one, GE-GPR at $M$ cases is compared with the GP at $M$ (same cases) and at $2M$ (same solves).
+\textbf{Study.} $200$ cases were drawn by Latin hypercube over the seven inputs and each was run forward and adjoint. All $200$ pass the boundary identity, taken as agreement within $5\%$ of $q$ or within $5\times10^{-10}$ ($5\%$ of the median $\lvert q\rvert$); the absolute part is needed because $q$ crosses zero inside the design, where the constant offset above is a large fraction of $q$ itself. Each of $10$ splits holds out $50$ cases at random and trains on nested subsets of the other $150$. Both surrogates see the same cases, kernel family, hyperparameter bounds, jitter and restarts. Because a GE-GPR case costs two solves and a GP case one, GE-GPR at $M$ cases is compared with the GP at $M$ (same cases) and at $2M$ (same solves).
 
 \begin{table}[!ht]
-\caption{SCEPTRE $p{=}7$ study: median held-out $\varepsilon_q$ ($\times10^{-2}$) over $10$ train/test splits ($130$ train, $43$ test), and median surrogate fit time.}
+\caption{SCEPTRE $p{=}7$ study: median held-out $\varepsilon_q$ ($\times10^{-2}$) over $10$ train/test splits ($150$ train, $50$ test), and median surrogate fit time.}
 \label{tab:sceptre-ge}
 \begin{center}
 \small
 \begin{tabular}{lccccc}
 \hline
- & $M{=}16$ & $32$ & $43$ & $65$ & $130$ \\
+ & $M{=}18$ & $37$ & $50$ & $75$ & $150$ \\
 \hline
-GP, $M$ cases ($M$ solves)          & $24.8$ & $12.8$ & $9.51$ & $5.79$ & $3.24$ \\
-GP, $2M$ cases ($2M$ solves)        & $12.8$ & $5.69$ & $4.29$ & $3.24$ & -- \\
-GE-GPR, $M$ cases ($2M$ solves)     & $4.86$ & $2.24$ & $1.65$ & $0.98$ & $1.13$ \\
+GP, $M$ cases ($M$ solves)          & $25.1$ & $10.4$ & $7.87$ & $4.01$ & $2.33$ \\
+GP, $2M$ cases ($2M$ solves)        & $10.6$ & $4.43$ & $3.45$ & $2.33$ & n/a \\
+GE-GPR, $M$ cases ($2M$ solves)     & $4.58$ & $2.63$ & $1.82$ & $1.40$ & $0.79$ \\
 \hline
-GP fit time (s)                     & $0.07$ & & & $0.22$ & $0.59$ \\
-GE-GPR fit time (s)                 & $0.37$ & & & $6.1$ & $34$ \\
-\hline
-\multicolumn{6}{l}{Forward solve [???]\,s, adjoint solve [???]\,s per case ([???] cores)} \\
+GP fit time (s)                     & $0.07$ & & $0.20$ & $0.24$ & $0.79$ \\
+GE-GPR fit time (s)                 & $0.42$ & & $3.9$ & $10$ & $56$ \\
 \hline
 \end{tabular}
 \end{center}
 \end{table}
 
-GE-GPR is more accurate at every budget, in $90$ to $100\%$ of splits. At equal cases it cuts $\varepsilon_q$ by $64$ to $84\%$; at equal solves, by $58$ to $67\%$. With $32$ cases ($64$ solves) it is already more accurate than the GP with all $130$ cases. Its $\pm2\sigma$ bands contain $88$ to $93\%$ of held-out cases at every $M$, against $62\%$ for the GP at $M{=}16$ and $83$ to $89\%$ beyond. GE-GPR also predicts the held-out sensitivities better for all seven inputs; at $M{=}130$ its relative gradient error is $0.03$ to $0.14$ against $0.06$ to $0.42$ for the GP, the largest gains being on the dielectric and shield thicknesses. The fit is the only added cost: $34$~s at $M{=}130$ for a kernel matrix $8\times$ wider, against [???] for one transport solve.
+GE-GPR is more accurate at every budget. At equal cases it cuts $\varepsilon_q$ by $65$ to $82\%$, winning in $80$ to $100\%$ of splits. At equal solves the gain is $31$ to $58\%$, largest at small budgets, and GE-GPR wins in $70$ to $100\%$ of splits. With $50$ cases ($100$ solves) it is more accurate than the GP with all $150$ cases. Its $\pm2\sigma$ bands contain $89$ to $94\%$ of held-out cases at every $M$, against $66\%$ for the GP at $M{=}18$. GE-GPR also predicts the held-out sensitivities better: at $M{=}150$ its relative gradient error is $0.03$ to $0.13$ across the seven inputs against $0.06$ to $0.46$ for the GP, with the largest gains on the dielectric and shield thicknesses and near parity on $E_0$ ($0.13$ against $0.14$). The fit is the only added cost. The $200$ forward and adjoint pairs took $11.6$~h on $10$ cores ($2.1\times10^{3}$ core-seconds per pair), and a separate batch of $30$ forward solves took $1.0\times10^{3}$ core-seconds each, so an adjoint solve costs about $1.1$ forward solves and a GE-GPR case about $2.1$, against $8$ for one-sided finite differences in seven inputs; the GE-GPR fit at $M{=}150$, from a kernel matrix $8\times$ wider than the GP's, takes $56$~s, less than $0.1\%$ of the $3\times10^{5}$ core-seconds spent on its $300$ training solves.
 
-GE-GPR stops improving near $\varepsilon_q\approx10^{-2}$ from $M{\approx}65$. Its absolute error there, about $1.6$ to $1.9\times10^{-10}$, is the size of the offset between $q$ and $q_b$: the values are $\langle Q^\dagger,\psi\rangle$ while the spectrum gradients differentiate $q_b$, so the training data disagree slightly with themselves at that level. [??? Result of fitting $q_b$ instead.]
-
-\textbf{Value-only baselines.} Two earlier $1000$-case SCEPTRE sweeps with a monoenergetic source and standard GPR only (Table~\ref{tab:sceptre}) set the reference. With void thickness alone ($80/20$ split), $\varepsilon_q$ falls from $1.65\times10^{-3}$ at $M{=}10$ to a plateau of $1.15\times10^{-3}$ by $M{\approx}200$, consistent with $q$ being nearly linear in $t_v$. On the $10^3$ void/dielectric/shield grid ($800/200$ split) it starts twice as high and is still falling at $M{=}800$, so adding dimensions makes the map measurably harder to learn from values alone.
-
-\begin{table}[!ht]
-\caption{Held-out $\varepsilon_q$ ($\times10^{-3}$) for the two value-only SCEPTRE datasets, standard GPR, at matched training-set sizes. $M_{\max}=800$.}
-\label{tab:sceptre}
-\begin{center}
-\small
-\begin{tabular}{lcccccc}
-\hline
-Dataset & $M{=}10$ & $50$ & $100$ & $200$ & $400$ & $M_{\max}$ \\
-\hline
-Void thickness only (1000 cases, $p{=}1$)    & $1.65$ & $1.41$ & $1.25$ & $1.15$ & $1.17$ & $1.15$ \\
-Void/dielectric/shield (1000 cases, $p{=}3$) & $3.32$ & $1.62$ & $1.53$ & $1.53$ & $1.47$ & $1.38$ \\
-\hline
-\end{tabular}
-\end{center}
-\end{table}
-
+Fitting $q_b$ instead of $\langle Q^\dagger,\psi\rangle$ changes $\varepsilon_q$ by a few percent in no consistent direction, so the offset between the two does not limit the surrogate.
 
 \section{Discussion}\label{sec:discussion}
 
-Read against the projection floor rather than against each other, the results fall into three regimes.
-\begin{enumerate}
-    \item \emph{Persistent gain.} Where the map is hard to learn from values alone and both surrogates sit well above the floor, gradients cut error substantially and the gap persists ($q$ at $95.4\%$, the combined case at $76.8\%$).
-    \item \emph{Faster convergence only.} Where the map is easy but the design is not yet dense, gradients buy speed rather than accuracy, both surrogates ending at the same floor ($D$, and the two-parameter geometry case).
-    \item \emph{Saturated.} Where a modest design already saturates the basis, as in the single-parameter geometry rows, nothing is left to gain and the $0\%$ entries are not evidence against the method.
-\end{enumerate}
+Read against the projection floor, the diffusion results fall into three regimes. Where both surrogates sit well above the floor, gradients cut error substantially and the gap persists ($q$ at $95.4\%$, the combined case at $76.8\%$). Where the map is easy but the design is sparse, they buy faster convergence to the same floor ($D$ and the two-parameter geometry case). Where a modest design already saturates the basis, as in the single-parameter geometry rows, nothing is left to gain, and the $0\%$ entries are not evidence against the method. The SCEPTRE study belongs to the first regime: with seven inputs both surrogates stay well above their noise level, and GE-GPR keeps a gap at every budget.
 
-This is also the principal caveat. Because three of the five one-at-a-time cases are floor-limited, ``the relative benefit grows with $p_{\mathrm{act}}$'' is not established here: $p_{\mathrm{act}}$ and headroom-above-floor move together across these cases, and the present design cannot separate them. What the combined case does establish is that the adjoint route stays economical as $p_{\mathrm{act}}$ grows, gradient cost being tied to $R$ rather than $p$. The augmented kernel's cubic factorization in $M(1+p_{\mathrm{act}})$, Eq.~\eqref{eq:cost}, is what bounds it, and is why that case runs at $M=80$.
+The main caveat is that $p_{\mathrm{act}}$ and headroom above the floor move together across the diffusion cases, so these results do not show that the benefit grows with dimension. They do show that the adjoint route stays economical as $p_{\mathrm{act}}$ grows, since gradient cost follows $R$ rather than $p$; the bound is the cubic cost of the augmented kernel, Eq.~\eqref{eq:cost}.
 
 \section{Conclusions and Future Work}\label{sec:conclusions}
 
-GE-GPR is established prior art. The contribution here is the adjoint route to the gradients it needs, in a form suited to nuclear-engineering solvers: freeze the POD basis, treat each retained coefficient as a scalar QoI linear in the state, and obtain its derivatives with respect to all active parameters from one adjoint solve per mode, Eq.~\eqref{eq:adjoint}. This combines two properties the surrounding GEK literature does not:
-\begin{enumerate}
-    \item \emph{Cost scales with rank, not dimension.} Gradient cost follows the retained rank $R$, typically one or two, rather than the parameter count $p$, so adding parameters adds derivative observations without adding solves.
-    \item \emph{No snapshot derivative fields.} $\partial y/\partial\mu$ is never required, which makes the recipe portable to a production transport code that exposes adjoint solves but not derivative fields.
-\end{enumerate}
+GE-GPR is established prior art. The contribution here is the adjoint route to the gradients it needs: freeze the POD basis, treat each retained coefficient as a scalar QoI linear in the state, and obtain its derivatives with respect to all active parameters from one adjoint solve per mode, Eq.~\eqref{eq:adjoint}. Gradient cost then follows the retained rank rather than the parameter count, and no snapshot derivative field is needed, which makes the recipe usable with a production transport code that provides adjoint solves but cannot be differentiated directly.
 
-Verified against exact adjoint gradients in the diffusion sandbox, the surrogate cut median $\varepsilon_y$ by $76.8\%$ on a combined 5-parameter problem at matched budget, strengthening to $85.1\%$ (range $72.6$-$89.0\%$) across five independent LHS designs; on the source term the saving was roughly an order of magnitude in solves. On SCEPTRE, where neither AD nor hand differentiation is available, the same recipe gave all seven gradients from one adjoint solve per case, and GE-GPR reduced held-out error by $58$ to $67\%$ at equal solves (Table~\ref{tab:sceptre-ge}).
-
-Future work follows from the limitations above:
-\begin{enumerate}
-    \item separating $p_{\mathrm{act}}$ from headroom-above-floor by holding the projection floor fixed while varying dimension;
-    \item controlling the augmented kernel's cubic cost with sparse or weighted GEK variants \cite{han_wgek,bouhlel_gek};
-    \item a multi-output GP in place of one GP per mode;
-    \item charging basis and regression to one budget to measure end-to-end ROM cost;
-    \item extending the SCEPTRE study to multi-dimensional geometry, where a field-valued QoI brings back the POD stage.
-\end{enumerate}
+In the diffusion sandbox, where every gradient is verified exactly, the surrogate cut median $\varepsilon_y$ by $76.8\%$ on a combined 5-parameter problem at matched budget ($85.1\%$, range $72.6$ to $89.0\%$, over five independent designs). On SCEPTRE, the same recipe gave all seven gradients from one adjoint solve per case, costing about $2.1$ forward solves, and GE-GPR reduced held-out error by $31$ to $58\%$ at equal solves (Table~\ref{tab:sceptre-ge}). Future work: separating dimension from headroom above the floor, sparse or weighted GEK variants to control the kernel cost \cite{han_wgek,bouhlel_gek}, a multi-output GP in place of one GP per mode, and a multi-dimensional SCEPTRE geometry, where a field-valued QoI brings back the POD stage.
 
 \section*{ACKNOWLEDGEMENTS}
 This work was supported by Sandia National Laboratories under Contract Agreement 2565183.
