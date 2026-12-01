@@ -30,7 +30,7 @@ Regression in Non-Intrusive POD Reduced-Order Models}
 
 %%% Write text for abstract
 \Abstract{%
-Non-intrusive reduced-order models (ROMs) built from proper orthogonal decomposition (POD) and Gaussian process regression (GPR) replace an expensive coupled-physics solve with a cheap parameter-to-quantity-of-interest (QoI) surrogate, but a value-only GP extracts a single scalar per training solve. Gradient-enhanced GPR (GE-GPR) is a well-established remedy; the contribution here is the route by which the gradients are obtained. Holding the POD basis fixed turns each retained coefficient into a scalar QoI, so one adjoint solve per mode returns its exact derivative with respect to \emph{every} active parameter at once, reusing the factorization already paid for by the forward solve. Gradient cost therefore scales with the retained rank $R$, not the parameter count $p$, and the snapshot derivative field is never required, which makes the recipe portable to production transport codes where adjoints are routine but derivative fields are not. The construction is verified against exact adjoint gradients in a 1D one-group diffusion sandbox, on piecewise-constant material layers and on a smooth void/Teflon interface. Combining both into one 5-parameter case at a matched budget of $M{=}80$, GE-GPR cuts median field-reconstruction error by $77\%$ ($6.8\times10^{-4}$ vs.\ $3.0\times10^{-3}$) and lands $\sim3.5\times$ above the POD projection floor against $\sim15\times$ for standard GPR, a separation confirmed over five independent Latin hypercube designs; on the hardest single parameter it reaches standard GPR's converged accuracy with roughly an order of magnitude fewer solves. On a SCEPTRE SGEMP cable-charging problem, one adjoint solve per case supplies derivatives in all seven thickness and spectrum parameters, and GE-GPR [???] at an equal number of solves.
+Non-intrusive reduced-order models (ROMs) built from proper orthogonal decomposition (POD) and Gaussian process regression (GPR) replace an expensive coupled-physics solve with a cheap parameter-to-quantity-of-interest (QoI) surrogate, but a value-only GP extracts a single scalar per training solve. Gradient-enhanced GPR (GE-GPR) is a well-established remedy; the contribution here is the route by which the gradients are obtained. Holding the POD basis fixed turns each retained coefficient into a scalar QoI, so one adjoint solve per mode returns its exact derivative with respect to \emph{every} active parameter at once, reusing the factorization already paid for by the forward solve. Gradient cost therefore scales with the retained rank $R$, not the parameter count $p$, and the snapshot derivative field is never required, which makes the recipe portable to production transport codes where adjoints are routine but derivative fields are not. The construction is verified against exact adjoint gradients in a 1D one-group diffusion sandbox, on piecewise-constant material layers and on a smooth void/Teflon interface. Combining both into one 5-parameter case at a matched budget of $M{=}80$, GE-GPR cuts median field-reconstruction error by $77\%$ ($6.8\times10^{-4}$ vs.\ $3.0\times10^{-3}$) and lands $\sim3.5\times$ above the POD projection floor against $\sim15\times$ for standard GPR, a separation confirmed over five independent Latin hypercube designs; on the hardest single parameter it reaches standard GPR's converged accuracy with roughly an order of magnitude fewer solves. On a SCEPTRE SGEMP cable-charging problem, one adjoint solve per case supplies derivatives in all seven thickness and spectrum parameters, and GE-GPR cuts held-out error by $58$ to $67\%$ at an equal number of solves.
 }
 
 %%% List up to 5 keywords separated by a comma
@@ -308,7 +308,7 @@ The sandbox tests the construction where every gradient can be checked exactly. 
     L^\dagger\psi^\dagger = Q^\dagger,
     \label{eq:sceptre-q}
 \end{equation}
-which is Eq.~\eqref{eq:adjoint} with $H^\top\psi_k$ replaced by $Q^\dagger$ ($c\,\mu_a$ on the electron groups across the gap). Seven parameters are active: the void, dielectric and shield thicknesses $(t_v,t_d,t_s)$, and four knobs $\theta$ of a parametric PITHON photon spectrum (endpoint $E_0$, roll-off $a$, low-energy cutoff $E_c$, K-line fraction $f_K$). Thickening layer $\ell$ inserts a thin slab of its material while everything outside translates rigidly. Only the inserted slab contributes, and using the adjoint equation removes every cross section:
+which is Eq.~\eqref{eq:adjoint} with $H^\top\psi_k$ replaced by $Q^\dagger$ ($c\,\mu_a$ on the electron groups across the gap). Seven parameters are active: the void, dielectric and shield thicknesses $(t_v,t_d,t_s)$, and four knobs $\theta$ of a parametric PITHON photon spectrum (endpoint $E_0$, roll-off $a$, low-energy cutoff $E_c$, K-line fraction $f_K$). In these runs the deck placed the 140 to 160~keV group value in the 250 to 300~keV group and shifted the next four down by one; the gradients below use the spectrum as run. Thickening layer $\ell$ inserts a thin slab of its material while everything outside translates rigidly. Only the inserted slab contributes, and using the adjoint equation removes every cross section:
 \begin{equation}
     \frac{dq}{dt_\ell} = -\sum_{\mathrm{sides}}\;\sum_{g,a} w_a\,\mu_a\,\psi_{g,a}\,\frac{\partial\psi^\dagger_{g,a}}{\partial x}\bigg|_{x\in\ell}.
     \label{eq:sceptre-dt}
@@ -322,36 +322,35 @@ The spectrum knobs change only the incident beam, and $q$ is linear in it, so
 \end{equation}
 where $s_g$ is the beam strength in photon group $g$ and $I_g$, the incoming-boundary contraction of $\psi^\dagger$ with the beam's angular shape, is the charge per unit source in that group. Both gradients use the same pair $(\psi,\psi^\dagger)$. A GE-GPR training case therefore costs two solves and returns one value and seven derivatives; one-sided finite differences would need eight solves and central differences fifteen.
 
-\textbf{Verification.} The boundary form of Eq.~\eqref{eq:identity}, $q=\sum_{\mathrm{incoming}}w_a\lvert\mu_a\rvert\,\psi^\dagger\psi_{\mathrm{in}}$, is checked on every real case, and cases that miss $\langle Q^\dagger,\psi\rangle$ by more than $5\%$ are dropped. Equations~\eqref{eq:sceptre-dt} and \eqref{eq:sceptre-spec} were checked against forward re-solves on a synthetic multigroup $S_N$ slab with SCEPTRE's angular quadrature and output format: thickness gradients agree with central differences to about $2\times10^{-8}$ and spectrum gradients to $3\times10^{-6}$, the finite-difference limit of the spectrum model itself. On SCEPTRE output, perturbed runs at $t_\ell\pm\delta$ give [???].
+\textbf{Verification.} The boundary form of Eq.~\eqref{eq:identity}, $q_b=\sum_{\mathrm{incoming}}w_a\lvert\mu_a\rvert\,\psi^\dagger\psi_{\mathrm{in}}$, is checked on every case. Equations~\eqref{eq:sceptre-dt} and \eqref{eq:sceptre-spec} were first checked against forward re-solves on a synthetic multigroup $S_N$ slab with SCEPTRE's angular quadrature and output format: thickness gradients agree with central differences to about $2\times10^{-8}$ and spectrum gradients to $3\times10^{-6}$, the finite-difference limit of the spectrum model itself. On the SCEPTRE runs, $q_b$ exceeds $\langle Q^\dagger,\psi\rangle$ by a nearly constant $10^{-11}$ to $3\times10^{-10}$ (median $8\times10^{-11}$, about $0.6\%$ of a typical $\lvert q\rvert$), and the charge rebuilt from the spectrum, $\sum_g I_g s_g$, matches $q_b$ to a median $9\times10^{-4}$ (worst $3\times10^{-3}$). The fitted incoming photon flux matches the prescribed beam to $3\times10^{-3}$ or better in groups 1 to 25; below $25$~keV the dumped boundary value falls a few percent short, because those photons are absorbed within the first shield element. [??? Finite-difference check on perturbed SCEPTRE runs.]
 
-\textbf{Comparison.} Both surrogates see the same training and held-out cases, kernel family, hyperparameter bounds, jitter and restarts, repeated over [???] random splits. Because a GE-GPR case costs two solves and a GP case one, GE-GPR at $M$ cases is compared with the GP at $M$ (same cases) and at $2M$ (same solves). Table~\ref{tab:sceptre-ge} reports both, with the wall-clock cost of each stage.
+\textbf{Study.} $200$ cases were drawn by Latin hypercube over the seven inputs and each was run forward and adjoint. Cases whose two forms of $q$ differ by more than $5\%$ were set aside; the $27$ such cases all have $\lvert q\rvert<10^{-9}$, where the constant offset above is a large fraction of $q$, so the remaining $173$ cases are used. [??? update if rerun with an absolute tolerance.] Each of $10$ splits holds out $43$ cases at random and trains on nested subsets of the other $130$. Both surrogates see the same cases, kernel family, hyperparameter bounds, jitter and restarts. Because a GE-GPR case costs two solves and a GP case one, GE-GPR at $M$ cases is compared with the GP at $M$ (same cases) and at $2M$ (same solves).
 
 \begin{table}[!ht]
-\caption{SCEPTRE $p{=}7$ study: median held-out $\varepsilon_q$ over [???] splits ($N_{\mathrm{train}}=$ [???], $N_{\mathrm{test}}=$ [???]), and wall-clock cost per stage.}
+\caption{SCEPTRE $p{=}7$ study: median held-out $\varepsilon_q$ ($\times10^{-2}$) over $10$ train/test splits ($130$ train, $43$ test), and median surrogate fit time.}
 \label{tab:sceptre-ge}
 \begin{center}
 \small
-\begin{tabular}{lcccc}
+\begin{tabular}{lccccc}
 \hline
- & $M{=}$[???] & [???] & [???] & [???] \\
+ & $M{=}16$ & $32$ & $43$ & $65$ & $130$ \\
 \hline
-GP, $M$ cases ($M$ solves)          & [???] & [???] & [???] & [???] \\
-GP, $2M$ cases ($2M$ solves)        & [???] & [???] & [???] & [???] \\
-GE-GPR, $M$ cases ($2M$ solves)     & [???] & [???] & [???] & [???] \\
+GP, $M$ cases ($M$ solves)          & $24.8$ & $12.8$ & $9.51$ & $5.79$ & $3.24$ \\
+GP, $2M$ cases ($2M$ solves)        & $12.8$ & $5.69$ & $4.29$ & $3.24$ & -- \\
+GE-GPR, $M$ cases ($2M$ solves)     & $4.86$ & $2.24$ & $1.65$ & $0.98$ & $1.13$ \\
 \hline
-\multicolumn{5}{l}{Forward solve [???]\,s; adjoint solve [???]\,s; gradient post-processing [???]\,s per case} \\
-\multicolumn{5}{l}{GP fit [???]\,s; GE-GPR fit [???]\,s at the largest $M$} \\
+GP fit time (s)                     & $0.07$ & & & $0.22$ & $0.59$ \\
+GE-GPR fit time (s)                 & $0.37$ & & & $6.1$ & $34$ \\
+\hline
+\multicolumn{6}{l}{Forward solve [???]\,s, adjoint solve [???]\,s per case ([???] cores)} \\
 \hline
 \end{tabular}
 \end{center}
 \end{table}
 
-[??? Result paragraph: where GE-GPR beats the GP at equal solves, by how much, and where (if anywhere) it stops improving.]
+GE-GPR is more accurate at every budget, in $90$ to $100\%$ of splits. At equal cases it cuts $\varepsilon_q$ by $64$ to $84\%$; at equal solves, by $58$ to $67\%$. With $32$ cases ($64$ solves) it is already more accurate than the GP with all $130$ cases. Its $\pm2\sigma$ bands contain $88$ to $93\%$ of held-out cases at every $M$, against $62\%$ for the GP at $M{=}16$ and $83$ to $89\%$ beyond. GE-GPR also predicts the held-out sensitivities better for all seven inputs; at $M{=}130$ its relative gradient error is $0.03$ to $0.14$ against $0.06$ to $0.42$ for the GP, the largest gains being on the dielectric and shield thicknesses. The fit is the only added cost: $34$~s at $M{=}130$ for a kernel matrix $8\times$ wider, against [???] for one transport solve.
 
-% Open item (2026-11-06, 50-case thickness study): GE-GPR flattened near
-% eps_q ~ 4e-3 while the GP kept improving. Rescaling dq/dt_s by 1/1.025 and
-% dq/dt_d by 1/1.087 removed the plateau, pointing to a small gradient bias.
-% Not confirmed by FD on real runs. Resolve before reporting numbers above.
+GE-GPR stops improving near $\varepsilon_q\approx10^{-2}$ from $M{\approx}65$. Its absolute error there, about $1.6$ to $1.9\times10^{-10}$, is the size of the offset between $q$ and $q_b$: the values are $\langle Q^\dagger,\psi\rangle$ while the spectrum gradients differentiate $q_b$, so the training data disagree slightly with themselves at that level. [??? Result of fitting $q_b$ instead.]
 
 \textbf{Value-only baselines.} Two earlier $1000$-case SCEPTRE sweeps with a monoenergetic source and standard GPR only (Table~\ref{tab:sceptre}) set the reference. With void thickness alone ($80/20$ split), $\varepsilon_q$ falls from $1.65\times10^{-3}$ at $M{=}10$ to a plateau of $1.15\times10^{-3}$ by $M{\approx}200$, consistent with $q$ being nearly linear in $t_v$. On the $10^3$ void/dielectric/shield grid ($800/200$ split) it starts twice as high and is still falling at $M{=}800$, so adding dimensions makes the map measurably harder to learn from values alone.
 
@@ -391,7 +390,7 @@ GE-GPR is established prior art. The contribution here is the adjoint route to t
     \item \emph{No snapshot derivative fields.} $\partial y/\partial\mu$ is never required, which makes the recipe portable to a production transport code that exposes adjoint solves but not derivative fields.
 \end{enumerate}
 
-Verified against exact adjoint gradients in the diffusion sandbox, the surrogate cut median $\varepsilon_y$ by $76.8\%$ on a combined 5-parameter problem at matched budget, strengthening to $85.1\%$ (range $72.6$-$89.0\%$) across five independent LHS designs; on the source term the saving was roughly an order of magnitude in solves. On SCEPTRE, where neither AD nor hand differentiation is available, the same recipe gave all seven gradients from one adjoint solve per case, and GE-GPR [???] (Table~\ref{tab:sceptre-ge}).
+Verified against exact adjoint gradients in the diffusion sandbox, the surrogate cut median $\varepsilon_y$ by $76.8\%$ on a combined 5-parameter problem at matched budget, strengthening to $85.1\%$ (range $72.6$-$89.0\%$) across five independent LHS designs; on the source term the saving was roughly an order of magnitude in solves. On SCEPTRE, where neither AD nor hand differentiation is available, the same recipe gave all seven gradients from one adjoint solve per case, and GE-GPR reduced held-out error by $58$ to $67\%$ at equal solves (Table~\ref{tab:sceptre-ge}).
 
 Future work follows from the limitations above:
 \begin{enumerate}

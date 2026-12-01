@@ -278,7 +278,7 @@ def _relabel(fields, conv):
 def main(data_dir, design_dir, out_dir, weight_sum: float = 2.0, angle_order: str = "auto",
          adjoint_angles_reversed=None, first_photon_group="auto", units: str = "auto",
          beam_tol: float = BEAM_TOL, geometry_table=None, deck_groups=None, beam_fit_groups=None,
-         verbose: bool = True) -> list:
+         identity_abs_tol: float = 0.0, verbose: bool = True) -> list:
     """
     Returns the table rows (dicts) and writes SPECTRUM_TABLE and IMPORTANCE_TABLE.
 
@@ -388,7 +388,9 @@ def main(data_dir, design_dir, out_dir, weight_sum: float = 2.0, angle_order: st
             problems.append(f"beam is not this case's spectrum x one angular shape "
                             f"(residual {res['beam_residual']:.1e} > {beam_tol:g}): wrong case, units "
                             "or group mapping?")
-        if src is not None and not id_err <= IDENTITY_TOL:
+        # identity_abs_tol: a case also passes when |q_boundary - q| is below this absolute
+        # level (units of q), so cases whose q is near zero are not failed by a relative test.
+        if src is not None and not (id_err <= IDENTITY_TOL or abs(q_b - q) <= identity_abs_tol):
             problems.append(f"boundary identity misses q by {id_err:.1%}")
         status = STATUS_FAILED if problems else (STATUS_OK if src is not None else STATUS_UNCHECKED)
 
@@ -451,7 +453,11 @@ if __name__ == "__main__":
                     "e.g. 1-4,9,5-8,10-30 (default: identity); find it with diagnose_beam.py")
     ap.add_argument("--beam-fit-groups", help="groups (1-based, ranges) used for the beam fit check, e.g. 1-25; "
                     "the gradients always use all groups (default: all)")
+    ap.add_argument("--identity-abs-tol", type=float, default=0.0,
+                    help="also pass the boundary identity when |q_boundary - q| is below this (units of q); "
+                    "use for cases with q near zero, e.g. 5%% of the median |q|")
     a = ap.parse_args()
     main(a.data_dir, a.design_dir, a.out_dir, weight_sum=a.weight_sum, angle_order=a.angle_order,
          first_photon_group=a.first_photon_group, units=a.units, beam_tol=a.beam_tol,
-         geometry_table=a.geometry_table, deck_groups=a.deck_groups, beam_fit_groups=a.beam_fit_groups)
+         geometry_table=a.geometry_table, deck_groups=a.deck_groups, beam_fit_groups=a.beam_fit_groups,
+         identity_abs_tol=a.identity_abs_tol)

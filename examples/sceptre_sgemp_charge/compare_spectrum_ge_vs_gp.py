@@ -59,7 +59,7 @@ LABELS = dict(E0="E0 (endpoint, keV)", a="a (roll-off exponent)", Ec="Ec (low-en
 # Data                                                                        #
 # --------------------------------------------------------------------------- #
 
-def load_data(table_path, inputs="spectrum", allow_failed=False) -> dict:
+def load_data(table_path, inputs="spectrum", allow_failed=False, q_column="q") -> dict:
     """dict(X, y, G, train, test, names, case_ids) of usable cases, as compare_ge_vs_gp.load_study_data."""
     rows = read_spectrum_table(table_path)
     if not rows:
@@ -77,7 +77,7 @@ def load_data(table_path, inputs="spectrum", allow_failed=False) -> dict:
         print(f"Dropped {len(bad_grad)} case(s) without gradients and {len(bad_status)} with status 2 "
               "(failed checks; see spectrum_sensitivity.py)")
     roles = np.array([r["role"] for r in keep])
-    return dict(X=np.array([[r[k] for k in names] for r in keep]), y=np.array([r["q"] for r in keep]),
+    return dict(X=np.array([[r[k] for k in names] for r in keep]), y=np.array([r[q_column] for r in keep]),
                 G=np.array([[r[GRADIENT_COLUMN[k]] for k in names] for r in keep]),
                 train=np.where(roles == "train")[0], test=np.where(roles == "test")[0], names=names,
                 case_ids=np.array([r["case_id"] for r in keep]))
@@ -316,6 +316,9 @@ def main(argv=None):
     ap.add_argument("--inputs", default="spectrum", choices=["spectrum", "all"],
                     help="all: also the sampled thicknesses (table made with --geometry-table)")
     ap.add_argument("--allow-failed", action="store_true", help="keep status-2 cases")
+    ap.add_argument("--q-column", default="q", choices=["q", "q_boundary", "q_spectrum"],
+                    help="value the surrogates fit: q = <Q+, psi> (default), or the boundary form the "
+                    "spectrum gradients differentiate")
     ap.add_argument("--sizes", nargs="+", type=int, help="default: chosen from the training pool")
     ap.add_argument("--seeds", type=int, default=5, help="number of random training orders")
     ap.add_argument("--splits", type=int, help="redraw train and test this many times (replaces --seeds)")
@@ -338,7 +341,7 @@ def main(argv=None):
         ap.error("pass --table, or --synthetic")
 
     study = "spectrum" if a.inputs == "spectrum" else "spectrum_geometry"
-    d = load_data(table_path, a.inputs, a.allow_failed)
+    d = load_data(table_path, a.inputs, a.allow_failed, a.q_column)
     if len(d["test"]) == 0:
         hold_out(d, a.test_fraction)
     seeds = list(range(1, (a.splits or a.seeds) + 1))
@@ -356,7 +359,7 @@ def main(argv=None):
     n_failed = sum(r["fit_status"] != "ok" for r in rows) // 2
     (out_dir / "run_info.json").write_text(json.dumps(dict(
         table=str(table_path), inputs=d["names"], seeds=seeds, restarts=a.restarts,
-        splits_redrawn=bool(a.splits), ge_noise=a.ge_noise, synthetic=a.synthetic,
+        splits_redrawn=bool(a.splits), ge_noise=a.ge_noise, q_column=a.q_column, synthetic=a.synthetic,
         failed_fits=n_failed, cases=dict(train=len(d["train"]), test=len(d["test"]))), indent=2))
 
     print_summary(summary, len(seeds), bool(a.splits))
