@@ -202,6 +202,24 @@ def read_spectrum_table(path) -> list:
 # Driver                                                                      #
 # --------------------------------------------------------------------------- #
 
+def parse_group_map(spec, n=N_GROUPS):
+    """
+    --deck-groups: which cases.csv group each dump photon group holds, as a 1-based list
+    with ranges, e.g. "1-4,9,5-8,10-30" (dump group 5 holds g9, 6..9 hold g5..g8).
+    Returns 0-based indices into cases.csv's groups, or None for the identity.
+    """
+    if not spec:
+        return None
+    out = []
+    for part in str(spec).split(","):
+        lo, _, hi = part.strip().partition("-")
+        out += list(range(int(lo), int(hi or lo) + 1))
+    idx = np.array(out) - 1
+    if len(idx) != n or sorted(idx) != list(range(n)):
+        raise ValueError(f"--deck-groups must list each of the {n} groups exactly once, got {spec!r}")
+    return idx
+
+
 def resolve_first_photon_group(loaded: dict, requested="auto", n_spectrum: int = N_GROUPS, log=print) -> int:
     """
     Dump group holding spectrum group g1. "auto": the Q+ dumps must show exactly n_spectrum
@@ -239,7 +257,7 @@ def _relabel(fields, conv):
 
 def main(data_dir, design_dir, out_dir, weight_sum: float = 2.0, angle_order: str = "auto",
          adjoint_angles_reversed=None, first_photon_group="auto", units: str = "auto",
-         beam_tol: float = BEAM_TOL, geometry_table=None, verbose: bool = True) -> list:
+         beam_tol: float = BEAM_TOL, geometry_table=None, deck_groups=None, verbose: bool = True) -> list:
     """
     Returns the table rows (dicts) and writes SPECTRUM_TABLE and IMPORTANCE_TABLE.
 
@@ -256,6 +274,7 @@ def main(data_dir, design_dir, out_dir, weight_sum: float = 2.0, angle_order: st
     if len(edges) - 1 != N_GROUPS:
         raise ValueError(f"spectrum_edges_MeV.txt has {len(edges) - 1} groups, expected {N_GROUPS}")
     units = infer_units(cases, edges) if units == "auto" else units
+    group_map = parse_group_map(deck_groups)
     inputs = sampled_inputs(design_dir, cases)
     knobs = [k for k in SPECTRUM_PARAMS if k in inputs]
     if not knobs:
@@ -332,6 +351,8 @@ def main(data_dir, design_dir, out_dir, weight_sum: float = 2.0, angle_order: st
         fwd, src, adj = _relabel(loaded[cid], conv)
         s = r["groups"]
         J = spectrum_jacobian(knobs, units, edges, **{k: r[k] for k in SPECTRUM_PARAMS})
+        if group_map is not None:    # the spectrum the deck actually ran, group by dump group
+            s, J = s[group_map], J[group_map]
         res = spectrum_sensitivity(fwd, adj, mu, w, s, J, first_photon_group)
         q_b = boundary_functional(fwd, adj, mu, w)
         q = charge_functional(fwd, src, w) if src is not None else q_b
@@ -404,7 +425,9 @@ if __name__ == "__main__":
     ap.add_argument("--units", default="auto", choices=["auto", "fraction", "per_mev"])
     ap.add_argument("--beam-tol", type=float, default=BEAM_TOL)
     ap.add_argument("--geometry-table", help="qoi_geometry_adjoint.csv, to add dq/dt_v, dq/dt_d, dq/dt_s")
+    ap.add_argument("--deck-groups", help="cases.csv group held by each dump photon group, 1-based with ranges, "
+                    "e.g. 1-4,9,5-8,10-30 (default: identity); find it with diagnose_beam.py")
     a = ap.parse_args()
     main(a.data_dir, a.design_dir, a.out_dir, weight_sum=a.weight_sum, angle_order=a.angle_order,
          first_photon_group=a.first_photon_group, units=a.units, beam_tol=a.beam_tol,
-         geometry_table=a.geometry_table)
+         geometry_table=a.geometry_table, deck_groups=a.deck_groups)
