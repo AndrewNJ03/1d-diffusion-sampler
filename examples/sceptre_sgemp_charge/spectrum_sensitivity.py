@@ -129,7 +129,7 @@ def incoming(field: NodalField, mu: np.ndarray, groups: slice) -> np.ndarray:
 
 
 def spectrum_sensitivity(fwd: NodalField, adj: NodalField, mu: np.ndarray, w: np.ndarray,
-                         s: np.ndarray, J: np.ndarray, first_photon_group: int = 1) -> dict:
+                         s: np.ndarray, J: np.ndarray, first_photon_group: int = 1, fit_groups=None) -> dict:
     """
     Per-group importance I_g, dq/dθ = I @ J and the checks, for one case.
 
@@ -145,9 +145,15 @@ def spectrum_sensitivity(fwd: NodalField, adj: NodalField, mu: np.ndarray, w: np
     wk = np.concatenate([w[mu > 0] * mu[mu > 0], w[mu < 0] * -mu[mu < 0]])
     P = incoming(fwd, mu, ph)                         # (n_s, K) beam entering, per group
     A = incoming(adj, mu, ph)                         # (n_s, K) importance on the same directions
-    B = s @ P / (s @ s)                               # (K,) angular shape per unit group value
+    # fit_groups: groups whose dumped boundary values are taken as the inflow. Optically
+    # thick first elements (low-energy photons) give a boundary-node value below the inflow,
+    # which says nothing about the spectrum, so those groups can be left out of the check.
+    m = np.ones(n_s, bool) if fit_groups is None else np.isin(np.arange(n_s), fit_groups)
+    sm, Pm = s[m], P[m]
+    B = sm @ Pm / (sm @ sm)                           # (K,) angular shape per unit group value
     p_norm = np.linalg.norm(P)
-    beam_residual = float(np.linalg.norm(P - np.outer(s, B)) / p_norm) if p_norm > 0 else np.inf
+    pm_norm = np.linalg.norm(Pm)
+    beam_residual = float(np.linalg.norm(Pm - np.outer(sm, B)) / pm_norm) if pm_norm > 0 else np.inf
     importance = A @ (wk * B)                         # (n_s,) I_g
     q_groups = np.einsum("gk,gk,k->g", A, P, wk)     # per-group boundary terms, as dumped
 
@@ -220,6 +226,20 @@ def parse_group_map(spec, n=N_GROUPS):
     return idx
 
 
+def parse_group_list(spec, n=N_GROUPS):
+    """--beam-fit-groups: 1-based groups with ranges, e.g. "1-25"; returns 0-based indices or None."""
+    if not spec:
+        return None
+    out = []
+    for part in str(spec).split(","):
+        lo, _, hi = part.strip().partition("-")
+        out += list(range(int(lo), int(hi or lo) + 1))
+    idx = np.array(sorted(set(out))) - 1
+    if idx.min() < 0 or idx.max() >= n:
+        raise ValueError(f"--beam-fit-groups must lie in 1..{n}, got {spec!r}")
+    return idx
+
+
 def resolve_first_photon_group(loaded: dict, requested="auto", n_spectrum: int = N_GROUPS, log=print) -> int:
     """
     Dump group holding spectrum group g1. "auto": the Q+ dumps must show exactly n_spectrum
@@ -257,7 +277,8 @@ def _relabel(fields, conv):
 
 def main(data_dir, design_dir, out_dir, weight_sum: float = 2.0, angle_order: str = "auto",
          adjoint_angles_reversed=None, first_photon_group="auto", units: str = "auto",
-         beam_tol: float = BEAM_TOL, geometry_table=None, deck_groups=None, verbose: bool = True) -> list:
+         beam_tol: float = BEAM_TOL, geometry_table=None, deck_groups=None, beam_fit_groups=None,
+         verbose: bool = True) -> list:
     """
     Returns the table rows (dicts) and writes SPECTRUM_TABLE and IMPORTANCE_TABLE.
 
@@ -275,6 +296,7 @@ def main(data_dir, design_dir, out_dir, weight_sum: float = 2.0, angle_order: st
         raise ValueError(f"spectrum_edges_MeV.txt has {len(edges) - 1} groups, expected {N_GROUPS}")
     units = infer_units(cases, edges) if units == "auto" else units
     group_map = parse_group_map(deck_groups)
+    fit_groups = parse_group_list(beam_fit_groups)
     inputs = sampled_inputs(design_dir, cases)
     knobs = [k for k in SPECTRUM_PARAMS if k in inputs]
     if not knobs:
@@ -353,7 +375,7 @@ def main(data_dir, design_dir, out_dir, weight_sum: float = 2.0, angle_order: st
         J = spectrum_jacobian(knobs, units, edges, **{k: r[k] for k in SPECTRUM_PARAMS})
         if group_map is not None:    # the spectrum the deck actually ran, group by dump group
             s, J = s[group_map], J[group_map]
-        res = spectrum_sensitivity(fwd, adj, mu, w, s, J, first_photon_group)
+        res = spectrum_sensitivity(fwd, adj, mu, w, s, J, first_photon_group, fit_groups)
         q_b = boundary_functional(fwd, adj, mu, w)
         q = charge_functional(fwd, src, w) if src is not None else q_b
         id_err = abs(q_b - q) / abs(q) if src is not None and q != 0 else np.nan
@@ -427,7 +449,9 @@ if __name__ == "__main__":
     ap.add_argument("--geometry-table", help="qoi_geometry_adjoint.csv, to add dq/dt_v, dq/dt_d, dq/dt_s")
     ap.add_argument("--deck-groups", help="cases.csv group held by each dump photon group, 1-based with ranges, "
                     "e.g. 1-4,9,5-8,10-30 (default: identity); find it with diagnose_beam.py")
+    ap.add_argument("--beam-fit-groups", help="groups (1-based, ranges) used for the beam fit check, e.g. 1-25; "
+                    "the gradients always use all groups (default: all)")
     a = ap.parse_args()
     main(a.data_dir, a.design_dir, a.out_dir, weight_sum=a.weight_sum, angle_order=a.angle_order,
          first_photon_group=a.first_photon_group, units=a.units, beam_tol=a.beam_tol,
-         geometry_table=a.geometry_table, deck_groups=a.deck_groups)
+         geometry_table=a.geometry_table, deck_groups=a.deck_groups, beam_fit_groups=a.beam_fit_groups)

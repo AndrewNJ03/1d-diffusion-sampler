@@ -31,7 +31,7 @@ import numpy as np
 
 from extract_qoi import gauss_lobatto
 from generate_samples import read_cases
-from spectrum_sensitivity import parse_group_map
+from spectrum_sensitivity import parse_group_list, parse_group_map
 from void_sensitivity import FORWARD_PATTERN, _reverse, load_nodal_field
 
 
@@ -73,6 +73,7 @@ def main(argv=None):
     ap.add_argument("--cases", help="e.g. '0-9' or '0,5,7' (default: first 10 with dumps)")
     ap.add_argument("--max-shift", type=int, default=3)
     ap.add_argument("--deck-groups", help="also test this group map, as spectrum_sensitivity.py --deck-groups")
+    ap.add_argument("--beam-fit-groups", help="with --deck-groups, also test the fit on these groups only, e.g. 1-25")
     a = ap.parse_args(argv)
 
     data_dir = Path(a.data_dir)
@@ -86,6 +87,7 @@ def main(argv=None):
     dE = np.abs(np.diff(edges))
     S_all = np.array([r["groups"] for r in rows])
     gmap = parse_group_map(a.deck_groups)
+    fit = parse_group_list(a.beam_fit_groups)
     n = S_all.shape[1]
     print(f"{len(have)} of {len(rows)} design cases have forward dumps in {data_dir}; checking {len(ids)}.")
 
@@ -107,6 +109,8 @@ def main(argv=None):
                      "/ dE": residual(P, s / dE)}
             if gmap is not None:
                 tests[f"--deck-groups {a.deck_groups}"] = residual(P, s[gmap])
+                if fit is not None:
+                    tests[f"  ... groups {a.beam_fit_groups} only"] = residual(P[fit], s[gmap][fit])
             for k in range(1, a.max_shift + 1):
                 for sign in (+1, -1):
                     fg = 1 + sign * k
