@@ -33,11 +33,10 @@ count is on the last line of `main.log` (`Output written on main.pdf (N pages ..
 | §2 Problem setting, sandbox | FV diffusion model, LHS, QoI mask, POD | `common/` ([README](../common/README.md)) | |
 | §3 Adjoint sensitivities | $A^\top\lambda_k = H^\top\psi_k$, per-parameter formulas, identity and FD checks | `common/adjoint_solver.py`, `sklearn_implementation/adjoint_stage.py`, `void_teflon_geometry/adjoint_geometry.py` | |
 | §4 GE-GPR | Joint value/derivative covariance, augmented kernel, scaling | `sklearn_implementation/ge_gpr.py` ([README §4](../sklearn_implementation/README.md#4-gradient-enhanced-gpr-ge_gprpy)) | |
-| §5.1 Material-layer case | $D$, $\Sigma_a$, $q$ one at a time | `gpr_vs_gegpr_comparison/run_comparison.py` | `gpr_vs_gegpr_comparison/summary_table.csv` |
-| §5.2 Geometry case | $t_v$, $a$ one at a time and both together | `gpr_vs_gegpr_comparison/`, `void_teflon_geometry/run_2param_geometry.py` | `summary_table.csv`, `void_teflon_geometry/output_graphs_geometry_2param/` |
-| §5.3 Combined case | all 5 active | `combined_study/run_combined.py` | `combined_vs_one_at_a_time.csv`; `figures/combined_learning_curve.png` ← `combined_study/output_graphs_combined/gegpr_learning_curve.png` |
-| §5.4 Repeatability | 5 LHS designs | `combined_study/run_combined_seeds.py` | `combined_seed_repeats.csv`; `figures/combined_seed_repeats.png` ← `combined_study/combined_seed_repeats.png` |
-| §5.5 SCEPTRE | Standard-GPR learning curves on SGEMP $q_\text{net}$ | `examples/sceptre_sgemp_charge/`, `combined_study/cep_sgemp_analysis/` | `output_*/learning_curve.csv` |
+| §5.1 Setup and cost accounting | Equal-sample vs equal-solve comparison | | |
+| §5.2 Single- and two-parameter cases | $D$, $\Sigma_a$, $q$, $t_v$, $a$ one at a time; $t_v,a$ together | `gpr_vs_gegpr_comparison/run_comparison.py`, `void_teflon_geometry/run_2param_geometry.py` | `gpr_vs_gegpr_comparison/summary_table.csv`, `void_teflon_geometry/output_graphs_geometry_2param/` |
+| §5.3 Five-parameter case (incl. 5 LHS designs) | all 5 active; equal-solve numbers from the seed medians | `combined_study/run_combined.py`, `combined_study/run_combined_seeds.py` | `combined_vs_one_at_a_time.csv`, `combined_seed_repeats.csv`; `figures/combined_learning_curve.png`, `figures/combined_seed_repeats.png` |
+| §5.4 SCEPTRE | Standard-GPR learning curves on SGEMP $q_\text{net}$ | `examples/sceptre_sgemp_charge/`, `combined_study/cep_sgemp_analysis/` | `output_*/learning_curve.csv` |
 
 The figures are copies, not links, so after rerunning a study copy the new
 PNG over the one in `figures/`.

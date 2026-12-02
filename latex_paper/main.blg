@@ -5,37 +5,37 @@ The style file: ANStopical.bst
 Database file #1: main.bib
 You've used 10 entries,
             2351 wiz_defined-function locations,
-            577 strings with 5858 characters,
-and the built_in function-call counts, 5422 in all, are:
-= -- 458
-> -- 91
+            577 strings with 5963 characters,
+and the built_in function-call counts, 5479 in all, are:
+= -- 460
+> -- 98
 < -- 13
-+ -- 35
-- -- 25
-* -- 399
-:= -- 600
++ -- 37
+- -- 27
+* -- 406
+:= -- 606
 add.period$ -- 40
 call.type$ -- 10
 change.case$ -- 2
 chr.to.int$ -- 0
 cite$ -- 10
-duplicate$ -- 552
-empty$ -- 544
-format.name$ -- 31
-if$ -- 1211
+duplicate$ -- 557
+empty$ -- 546
+format.name$ -- 34
+if$ -- 1222
 int.to.chr$ -- 0
 int.to.str$ -- 10
-missing$ -- 84
+missing$ -- 86
 newline$ -- 56
 num.names$ -- 10
-pop$ -- 125
+pop$ -- 128
 preamble$ -- 1
 purify$ -- 0
 quote$ -- 0
 skip$ -- 124
 stack$ -- 0
 substring$ -- 512
-swap$ -- 308
+swap$ -- 313
 text.length$ -- 13
 text.prefix$ -- 0
 top$ -- 0
