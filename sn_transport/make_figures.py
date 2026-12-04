@@ -252,11 +252,19 @@ def _w1_rows():
     """6D posterior W1 rows: reference-length chains where available (part_b_long), else short."""
     d = os.path.join(OUT_ROOT, "surrogate_6d")
     rows = {}
-    for name in ("part_b.pkl", "part_b_long.pkl"):
-        p = os.path.join(d, name)
+    import glob
+    longs = sorted(glob.glob(os.path.join(d, "part_b_long*.pkl")))
+    for p in [os.path.join(d, "part_b.pkl")] + longs:
         if os.path.exists(p):
+            is_long = os.path.basename(p).startswith("part_b_long")
             for r in pickle.load(open(p, "rb"))["rows"]:
-                rows[(r["key"], r["use_var"])] = dict(r, long=(name == "part_b_long.pkl"))
+                k = (r["key"], r["use_var"])
+                # a long run replaces the short one only if its chains agree at least as well
+                # (long GE-GP s^2 runs can have chains stuck in spurious prior-corner modes)
+                if k in rows and is_long and r["rhat"].max() > rows[k]["rhat"].max():
+                    rows[k]["long_rejected"] = dict(w1max=r["w1max"], rhat=r["rhat"].max())
+                    continue
+                rows[k] = dict(r, long=is_long)
     return rows
 
 

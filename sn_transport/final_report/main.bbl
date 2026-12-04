@@ -1,0 +1,90 @@
+\begin{thebibliography}{13}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Lewis and Miller(1984)]{lewis1984}
+Elmer~E. Lewis and Warren~F. Miller.
+\newblock \emph{Computational Methods of Neutron Transport}.
+\newblock John Wiley \& Sons, 1984.
+
+\bibitem[Rasmussen and Williams(2006)]{rasmussen2006gp}
+Carl~Edward Rasmussen and Christopher K.~I. Williams.
+\newblock \emph{Gaussian Processes for Machine Learning}.
+\newblock MIT Press, 2006.
+
+\bibitem[Solak et~al.(2003)Solak, Murray-Smith, Leithead, Leith, and
+  Rasmussen]{solak2003derivative}
+Ercan Solak, Roderick Murray-Smith, William~E. Leithead, Douglas~J. Leith, and
+  Carl~E. Rasmussen.
+\newblock Derivative observations in {G}aussian process models of dynamic
+  systems.
+\newblock In \emph{Advances in Neural Information Processing Systems 15}, pages
+  1057--1064, 2003.
+
+\bibitem[Laurent et~al.(2019)Laurent, Le~Riche, Soulier, and
+  Boucard]{laurent2019ge}
+Luc Laurent, Rodolphe Le~Riche, Bruno Soulier, and Pierre-Alain Boucard.
+\newblock An overview of gradient-enhanced metamodels with applications.
+\newblock \emph{Archives of Computational Methods in Engineering}, 26:\penalty0
+  61--106, 2019.
+
+\bibitem[Kennedy and O'Hagan(2001)]{kennedy2001calibration}
+Marc~C. Kennedy and Anthony O'Hagan.
+\newblock Bayesian calibration of computer models.
+\newblock \emph{Journal of the Royal Statistical Society: Series B},
+  63\penalty0 (3):\penalty0 425--464, 2001.
+
+\bibitem[Talts et~al.(2018)Talts, Betancourt, Simpson, Vehtari, and
+  Gelman]{talts2018sbc}
+Sean Talts, Michael Betancourt, Daniel Simpson, Aki Vehtari, and Andrew Gelman.
+\newblock Validating {B}ayesian inference algorithms with simulation-based
+  calibration.
+\newblock \emph{arXiv preprint arXiv:1804.06788}, 2018.
+
+\bibitem[Haario et~al.(2001)Haario, Saksman, and Tamminen]{haario2001am}
+Heikki Haario, Eero Saksman, and Johanna Tamminen.
+\newblock An adaptive {M}etropolis algorithm.
+\newblock \emph{Bernoulli}, 7\penalty0 (2):\penalty0 223--242, 2001.
+
+\bibitem[Roberts and Rosenthal(2001)]{roberts2001scaling}
+Gareth~O. Roberts and Jeffrey~S. Rosenthal.
+\newblock Optimal scaling for various {M}etropolis-{H}astings algorithms.
+\newblock \emph{Statistical Science}, 16\penalty0 (4):\penalty0 351--367, 2001.
+
+\bibitem[Neal(2011)]{neal2011hmc}
+Radford~M. Neal.
+\newblock {MCMC} using {H}amiltonian dynamics.
+\newblock In S.~Brooks, A.~Gelman, G.~Jones, and X.-L. Meng, editors,
+  \emph{Handbook of {M}arkov Chain {M}onte {C}arlo}, pages 113--162. Chapman \&
+  Hall/CRC, 2011.
+
+\bibitem[Betancourt(2017)]{betancourt2017intro}
+Michael Betancourt.
+\newblock A conceptual introduction to {H}amiltonian {M}onte {C}arlo.
+\newblock \emph{arXiv preprint arXiv:1701.02434}, 2017.
+
+\bibitem[{Stan Development Team}(2024)]{stan2024}
+{Stan Development Team}.
+\newblock \emph{Stan Reference Manual: {HMC} Algorithm Parameters and
+  Adaptation}, 2024.
+\newblock \url{https://mc-stan.org/docs/reference-manual/}.
+
+\bibitem[Hoffman and Gelman(2014)]{hoffman2014nuts}
+Matthew~D. Hoffman and Andrew Gelman.
+\newblock The {N}o-{U}-{T}urn sampler: Adaptively setting path lengths in
+  {H}amiltonian {M}onte {C}arlo.
+\newblock \emph{Journal of Machine Learning Research}, 15:\penalty0 1593--1623,
+  2014.
+
+\bibitem[Vehtari et~al.(2021)Vehtari, Gelman, Simpson, Carpenter, and
+  B{\"u}rkner]{vehtari2021rhat}
+Aki Vehtari, Andrew Gelman, Daniel Simpson, Bob Carpenter, and Paul-Christian
+  B{\"u}rkner.
+\newblock Rank-normalization, folding, and localization: An improved
+  $\widehat{R}$ for assessing convergence of {MCMC}.
+\newblock \emph{Bayesian Analysis}, 16\penalty0 (2):\penalty0 667--718, 2021.
+
+\end{thebibliography}

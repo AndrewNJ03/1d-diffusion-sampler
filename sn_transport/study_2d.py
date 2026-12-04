@@ -26,6 +26,7 @@ import os
 import sys
 import time
 import pickle
+from functools import partial
 
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
@@ -180,9 +181,10 @@ def _coverage_one(r, d, th_true, coarse_all, surrogates, lo, hi, noises=None):
         for key, sur in surrogates.items():
             for use_var in (False, True):
                 meth = f"{pre}{key}|{'s2' if use_var else 'mean'}"
-                q = grid_posterior(sur.batch, d, use_var, coarse_all[key], lo, hi, noise=noise)
+                sur_batch = partial(sur.batch, need_var=use_var)     # mean-only: skip the variance solves
+                q = grid_posterior(sur_batch, d, use_var, coarse_all[key], lo, hi, noise=noise)
                 s = _summ(q, th_true)
-                s["kl"] = kl_on_ref(ref, sur.batch, d, use_var, q, noise)
+                s["kl"] = kl_on_ref(ref, sur_batch, d, use_var, q, noise)
                 s["w1"] = max(w1_marginal(ref, q, j, hi[j] - lo[j]) for j in range(2))
                 out[meth] = s
     return r, out

@@ -309,6 +309,24 @@ Ideas tested and **rejected** (kept off by default, results recorded so they are
 - **Linear trend mean** (`trend="linear"`). No consistent gain; 6D GP at N=10 gets much worse (z-rms 10).
 - **log-theta input warping.** RMSE 2-10x worse.
 
+### 5.2 Third round (2026-11-12): surrogate prediction cost in HMC
+
+Fitting is not the bottleneck (all 30 6D fits take about 10 min). The long runs are HMC on a fixed surrogate, where every leapfrog step calls `GPSurrogate.__call__(grad=True)`. Timings below were taken while a coverage batch occupied all 12 cores, so only the ratios mean anything.
+
+| Change | Verified by | Effect (N=80, 6D, ms per log-posterior call) |
+|---|---|---|
+| `need_var` argument on `model(theta, grad, need_var)` and `model.batch`; `LogPosterior` passes `need_var=use_var`, so mean-only likelihoods skip the two O(n^2) triangular solves per output. `study_2d` grid posteriors do the same | `m`, `dm` equal the full call exactly; `v = dv = 0` | GE-GP mean-only: 17.8 to 2.5. GP mean-only: 5.0 to 1.1 |
+| Kernel and its gradient evaluated for all 12 outputs at once; triangular solves through BLAS `dtrsv` on `L.T` (no copy) in place of `scipy.linalg.solve_triangular` | Old vs new on the `part_a.pkl` surrogates, 200 points: `m` within 2e-10 relative, `v` within 3e-10 of its scale, `batch` bit-identical | GE-GP with s^2: 20.9 to 11.0. GP with s^2: no clear change |
+| `var_scale` (LOO inflation) computed on first use, not at every fit | Recomputed value equals the stored one; old pickles load unchanged | Removes one K^-1 per output per fit |
+
+FOM chains reproduce sample-for-sample. Surrogate chains do not (1e-10 differences are amplified by HMC); `part_b` at N=80 rerun with the stored seeds gives max W1/width 0.168 / 0.081 (GP mean / s^2; stored 0.167 / 0.077) and 0.021 / 0.017 (GE-GP; stored 0.051 / 0.043, from chains with R-hat 1.23 / 1.09, so this pair is a loose check).
+
+Tested and **rejected**:
+
+- **Stored K^-1 with one matrix-vector product** in place of the two solves. At most 2x faster, and the variance loses up to 1e-6 sf2 in absolute accuracy where the smallest variances are 1e-9 sf2 (condition numbers 1e9-5e10).
+- **LAPACK `potri` for K^-1 in `ge_nlml_and_grad`.** Saves 0.3 s of a 1.2 s evaluation at N=160 and less at N=80.
+- **Sparse (inducing-point) GP.** N is at most 160; it would speed up the variance solves only by approximating the variance the s^2 likelihood is being tested on.
+
 Diagnosis of the overconfident GP variance: it is a tail problem at the prior-box faces, not a uniform scale error. In 6D, 46% of prior draws lie within 5% of a face. There GP z-rms is 2.3 against 1.6 inside. GE-GP has median |z| 0.77 (0.67 ideal) but 3.8% of points beyond 3 sigma.
 
 Discrepancy in 6D (480 prior draws): about 4 modes carry it (eigen-sd 0.34, 0.21, 0.12, 0.09%). The six reflected-current errors are 0.76 correlated with each other.

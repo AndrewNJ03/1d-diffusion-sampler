@@ -26,6 +26,7 @@ from joblib import Parallel, delayed
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sklearn_implementation"))
 from scipy.linalg import cho_solve, solve_triangular  # noqa: E402
+from scipy.linalg.blas import dtrsv  # noqa: E402
 from slab_experiment import SlabExperiment  # noqa: E402,F401
 
 
@@ -43,7 +44,7 @@ class FOMModel:
         t[self.active] = th
         return t
 
-    def __call__(self, th, grad=False):
+    def __call__(self, th, grad=False, need_var=True):
         self.n_evals += 1
         n = 2 * len(self.mu0s)
         if grad:
@@ -53,7 +54,7 @@ class FOMModel:
         J = self.exp.currents(self.full(th), self.mu0s)
         return np.log(J).ravel(), np.zeros(n), None, None
 
-    def batch(self, Theta):
+    def batch(self, Theta, need_var=True):
         m = np.array([self(t)[0] for t in np.atleast_2d(Theta)])
         return m, np.zeros_like(m)
 
@@ -220,11 +221,18 @@ class GPSurrogate:
             self.L.append(L)
             self.alpha.append(cho_solve((L, True), y_aug))
         self.alpha = np.array(self.alpha)
-        self.var_scale = np.array([self._loo_scale(k) for k in range(n_out)])
         self.calibrated = False      # set True to multiply s^2 by the LOO factor var_scale
         self.fit_time = time.perf_counter() - t0
         self.hyper = hyp
         return self
+
+    def __getattr__(self, name):
+        # var_scale (LOO variance inflation) costs a K^-1 per output, so it is computed on first
+        # use instead of at every fit; it is only read when calibrated=True.
+        if name == "var_scale" and "L" in self.__dict__:
+            self.var_scale = np.array([self._loo_scale(k) for k in range(self.n_out)])
+            return self.var_scale
+        raise AttributeError(name)
 
     def _loo_scale(self, k):
         """
@@ -272,50 +280,56 @@ class GPSurrogate:
         B = len(xs)
         return np.hstack([kff, (kff[:, :, None] * R / self.ells2[k]).reshape(B, -1)])
 
-    def batch(self, Theta, chunk=4096):
+    def batch(self, Theta, chunk=4096, need_var=True):
+        """Mean and predictive variance on a batch. need_var=False skips the O(n^2) solves (v = 0)."""
         Xs = (np.atleast_2d(Theta) - self.lo) / self.rng_
         B = len(Xs)
         m = np.empty((B, self.n_out))
-        v = np.empty((B, self.n_out))
+        v = np.zeros((B, self.n_out))
         for a in range(0, B, chunk):
             xs = Xs[a:a + chunk]
             for k in range(self.n_out):
                 ks = self._kstar(k, xs)
                 m[a:a + chunk, k] = ks @ self.alpha[k] + self.b0[k] + xs @ self.b[k]
-                w = solve_triangular(self.L[k], ks.T, lower=True, check_finite=False)
-                v[a:a + chunk, k] = np.maximum(self.sf2[k] - np.sum(w ** 2, axis=0), 0.0)
+                if need_var:
+                    w = solve_triangular(self.L[k], ks.T, lower=True, check_finite=False)
+                    v[a:a + chunk, k] = np.maximum(self.sf2[k] - np.sum(w ** 2, axis=0), 0.0)
         sc = self.var_scale if self.calibrated else 1.0
         return self.ymu + self.ysd * m, sc * self.ysd ** 2 * v
 
-    def __call__(self, th, grad=False):
+    def __call__(self, th, grad=False, need_var=True):
+        """
+        (m, v, dm, dv) at one point. need_var=False returns v = dv = 0 and skips the two O(n^2)
+        triangular solves per output; the mean and its gradient then cost O(n p) per output.
+        """
         xs = ((np.asarray(th) - self.lo) / self.rng_)[None, :]
         if not grad:
-            m, v = self.batch(th)
+            m, v = self.batch(th, need_var=need_var)
             return m[0], v[0], None, None
-        p, M = self.p, len(self.X)
+        p, M, K = self.p, len(self.X), self.n_out
         r = xs[0][None, :] - self.X                                      # (M, p)
-        m, v = np.empty(self.n_out), np.empty(self.n_out)
-        dm, dv = np.empty((self.n_out, p)), np.empty((self.n_out, p))
-        for k in range(self.n_out):
-            e2 = self.ells2[k]
-            kff = self.sf2[k] * np.exp(-0.5 * np.sum(r ** 2 / e2, axis=1))  # (M,)
-            dkff = -kff[:, None] * r / e2                                 # d k / d x*_n  (M, p)
-            if self.kind == "gp":
-                ks, dk = kff, dkff
-            else:
-                kfd = (kff[:, None] * r / e2).ravel()
-                dkfd = kff[:, None, None] * (np.eye(p) / e2[:, None] - (r / e2)[:, :, None] * (r / e2)[:, None, :])
-                ks = np.concatenate([kff, kfd])
-                dk = np.vstack([dkff, dkfd.reshape(M * p, p)])
-            w = solve_triangular(self.L[k], ks, lower=True, check_finite=False)
-            a = solve_triangular(self.L[k], w, lower=True, trans="T", check_finite=False)
-            m[k] = ks @ self.alpha[k] + self.b0[k] + xs[0] @ self.b[k]
-            var = self.sf2[k] - w @ w
-            dm[k] = dk.T @ self.alpha[k] + self.b[k]
-            if var > 0:
-                v[k], dv[k] = var, -2.0 * dk.T @ a
-            else:
-                v[k], dv[k] = 0.0, 0.0
+        e2 = self.ells2[:, None, :]                                      # (K, 1, p)
+        q = r[None, :, :] / e2                                           # (K, M, p)
+        kff = self.sf2[:, None] * np.exp(-0.5 * np.sum(r[None, :, :] ** 2 / e2, axis=2))   # (K, M)
+        dkff = -kff[:, :, None] * q                                      # d k / d x*_n  (K, M, p)
+        if self.kind == "gp":
+            ks, dk = kff, dkff
+        else:
+            dkfd = kff[:, :, None, None] * (np.eye(p)[None, None] / e2[:, :, :, None]
+                                            - q[:, :, :, None] * q[:, :, None, :])   # (K, M, p, p)
+            ks = np.concatenate([kff, (kff[:, :, None] * q).reshape(K, M * p)], axis=1)
+            dk = np.concatenate([dkff, dkfd.reshape(K, M * p, p)], axis=1)
+        m = np.einsum("kn,kn->k", ks, self.alpha) + self.b0 + self.b @ xs[0]
+        dm = np.matmul(self.alpha[:, None, :], dk)[:, 0, :] + self.b
+        v, dv = np.zeros(K), np.zeros((K, p))
+        if need_var:
+            for k in range(K):
+                # L w = k*, L^T a = w, on U = L^T (a Fortran-ordered view of L: BLAS takes it without a copy)
+                U = self.L[k].T
+                w = dtrsv(U, ks[k], lower=0, trans=1)
+                var = self.sf2[k] - w @ w
+                if var > 0:
+                    v[k], dv[k] = var, -2.0 * (dtrsv(U, w, lower=0, trans=0) @ dk[k])
         sc = self.ysd[:, None] / self.rng_[None, :]
         vs = self.var_scale if self.calibrated else np.ones(self.n_out)
         return (self.ymu + self.ysd * m, vs * self.ysd ** 2 * v, sc * dm, (vs * self.ysd)[:, None] * sc * dv)

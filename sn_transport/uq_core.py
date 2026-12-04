@@ -80,8 +80,9 @@ class LogPosterior:
     """
     Parameters
     ----------
-    model : callable model(theta, grad) -> (m, v, dm, dv) with shapes (n,), (n,), (n,p), (n,p);
-            optional model.batch(Theta) -> (m (B,n), v (B,n))
+    model : callable model(theta, grad, need_var) -> (m, v, dm, dv) with shapes (n,), (n,), (n,p), (n,p);
+            optional model.batch(Theta, need_var) -> (m (B,n), v (B,n)). need_var=False lets the
+            model skip the predictive variance (v, dv may then be zero); it is set to use_var.
     d     : (n,) log data
     sigma : scalar total data std (meas + model error)
     lo, hi: prior box of the active parameters
@@ -127,7 +128,7 @@ class LogPosterior:
 
     def logpost_theta_batch(self, Theta, logJ0=None):
         """Unnormalized log posterior density in theta space for a batch (grid use; J0 fixed)."""
-        m, v = self.model.batch(Theta)
+        m, v = self.model.batch(Theta, need_var=self.use_var)
         lj = self.J0m if logJ0 is None else logJ0
         return self._lik(m, v, lj)[0]
 
@@ -137,7 +138,7 @@ class LogPosterior:
         uth = u[:self.p]
         th = self.box.to_theta(uth)
         lj = u[self.p] if self.nuis else self.J0m
-        m, v, dm, dv = self.model(th, grad=True)
+        m, v, dm, dv = self.model(th, grad=True, need_var=self.use_var)
         ll, res, S = self._lik(m, v, lj)
         if self.iid:
             g_m = res / S                                  # d ll / d m
@@ -161,7 +162,7 @@ class LogPosterior:
     def gn_metric(self, u):
         """Inverse Gauss-Newton Hessian of -log target in u space (initial HMC metric)."""
         uth = u[:self.p]
-        m, v, dm, _ = self.model(self.box.to_theta(uth), grad=True)
+        m, v, dm, _ = self.model(self.box.to_theta(uth), grad=True, need_var=self.use_var)
         S = self.Sigma + np.diag(v if self.use_var else np.zeros_like(m))
         Jz = dm * self.box.dtheta_du(uth)[None, :]
         if self.nuis:
