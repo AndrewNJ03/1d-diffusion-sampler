@@ -226,7 +226,7 @@ def summary(D):
                   HMCESSFinal=f"{D['diag_hmc'][-1][1]:.0f}", HMCpassBudget=k_(passB),
                   HMCWref=f"{wref['hmc']:.3f}", AMWref=f"{wref['am']:.3f}",
                   AMaccept=f"{100 * np.mean([a['accept'] for a in D['am']]):.1f}",
-                  HMCaccept=f"{100 * min(h['accept'] for h in D['hmc']):.0f}-{100 * max(h['accept'] for h in D['hmc']):.0f}\\,\\%",
+                  HMCaccept=f"{100 * min(h['accept'] for h in D['hmc']):.0f}--{100 * max(h['accept'] for h in D['hmc']):.0f}\\,\\%",
                   HMCwarm=k_(np.mean([h['warm_cost'] for h in D['hmc']])),
                   ESSratio=f"{D['diag_hmc'][-1][1] / D['diag_am'][-1][1]:.1f}")
     if "am_phys" in D:

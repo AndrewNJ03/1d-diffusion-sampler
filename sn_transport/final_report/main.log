@@ -1,8 +1,8 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.9.8)  1 DEC 2026 12:54
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.9.8)  4 DEC 2026 17:50
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
-**main
+**main.tex
 (./main.tex
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2024-01-22>
@@ -646,24 +646,24 @@ File: l3backend-pdftex.def 2024-01-04 L3 backend support: PDF output (pdfTeX)
 (./main.aux)
 \openout1 = `main.aux'.
 
-LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 31.
-LaTeX Font Info:    ... okay on input line 31.
-LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 31.
-LaTeX Font Info:    ... okay on input line 31.
-LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 31.
-LaTeX Font Info:    ... okay on input line 31.
-LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 31.
-LaTeX Font Info:    ... okay on input line 31.
-LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 31.
-LaTeX Font Info:    ... okay on input line 31.
-LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 31.
-LaTeX Font Info:    ... okay on input line 31.
-LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 31.
-LaTeX Font Info:    ... okay on input line 31.
-LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 31.
-LaTeX Font Info:    ... okay on input line 31.
-LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 31.
-LaTeX Font Info:    ... okay on input line 31.
+LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 37.
+LaTeX Font Info:    ... okay on input line 37.
+LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 37.
+LaTeX Font Info:    ... okay on input line 37.
+LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 37.
+LaTeX Font Info:    ... okay on input line 37.
+LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 37.
+LaTeX Font Info:    ... okay on input line 37.
+LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 37.
+LaTeX Font Info:    ... okay on input line 37.
+LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 37.
+LaTeX Font Info:    ... okay on input line 37.
+LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 37.
+LaTeX Font Info:    ... okay on input line 37.
+LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 37.
+LaTeX Font Info:    ... okay on input line 37.
+LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 37.
+LaTeX Font Info:    ... okay on input line 37.
 
 *geometry* driver: auto-detecting
 *geometry* detected driver: pdftex
@@ -673,15 +673,15 @@ LaTeX Font Info:    ... okay on input line 31.
 * layout: <same size as paper>
 * layoutoffset:(h,v)=(0.0pt,0.0pt)
 * modes: 
-* h-part:(L,W,R)=(65.04256pt, 484.20988pt, 65.04256pt)
-* v-part:(T,H,B)=(65.04256pt, 664.88487pt, 65.04256pt)
+* h-part:(L,W,R)=(61.42993pt, 491.43513pt, 61.42993pt)
+* v-part:(T,H,B)=(61.42993pt, 672.11012pt, 61.42993pt)
 * \paperwidth=614.295pt
 * \paperheight=794.96999pt
-* \textwidth=484.20988pt
-* \textheight=664.88487pt
-* \oddsidemargin=-7.22743pt
-* \evensidemargin=-7.22743pt
-* \topmargin=-44.22743pt
+* \textwidth=491.43513pt
+* \textheight=672.11012pt
+* \oddsidemargin=-10.84006pt
+* \evensidemargin=-10.84006pt
+* \topmargin=-47.84006pt
 * \headheight=12.0pt
 * \headsep=25.0pt
 * \topskip=11.0pt
@@ -724,121 +724,121 @@ e
 Package caption Info: Begin \AtBeginDocument code.
 Package caption Info: hyperref package is loaded.
 Package caption Info: End \AtBeginDocument code.
-Package hyperref Info: Link coloring ON on input line 31.
+Package hyperref Info: Link coloring ON on input line 37.
 
 (./main.out) (./main.out)
 \@outlinefile=\write4
 \openout4 = `main.out'.
 
-LaTeX Font Info:    Trying to load font information for U+msa on input line 33.
+LaTeX Font Info:    Trying to load font information for U+msa on input line 39.
 
 
 (/usr/share/texlive/texmf-dist/tex/latex/amsfonts/umsa.fd
 File: umsa.fd 2013/01/14 v3.01 AMS symbols A
 )
-LaTeX Font Info:    Trying to load font information for U+msb on input line 33.
+LaTeX Font Info:    Trying to load font information for U+msb on input line 39.
 
 
 (/usr/share/texlive/texmf-dist/tex/latex/amsfonts/umsb.fd
 File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 ) [1
 
-{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map}{/usr/share/texmf/fonts/enc/
-dvips/cm-super/cm-super-ts1.enc}]
-<figures/fig_angle_sensitivity.png, id=115, 1156.32pt x 325.215pt>
+{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map}]
+<figures/fig_angle_sensitivity.png, id=136, 1156.32pt x 325.215pt>
 File: figures/fig_angle_sensitivity.png Graphic file (type png)
 <use figures/fig_angle_sensitivity.png>
 Package pdftex.def Info: figures/fig_angle_sensitivity.png  used on input line 
-122.
-(pdftex.def)             Requested size: 435.78593pt x 122.56073pt.
- [2 <./figures/fig_angle_sensitivity.png>] [3] [4] [5]
-<figures/fig_sampler_convergence.png, id=190, 974.1996pt x 642.11896pt>
+154.
+(pdftex.def)             Requested size: 393.1496pt x 110.57162pt.
+ [2] [3 <./figures/fig_angle_sensitivity.png>] [4] [5]
+<figures/fig_sampler_convergence.png, id=207, 974.1996pt x 642.11896pt>
 File: figures/fig_sampler_convergence.png Graphic file (type png)
 <use figures/fig_sampler_convergence.png>
 Package pdftex.def Info: figures/fig_sampler_convergence.png  used on input lin
-e 332.
-(pdftex.def)             Requested size: 484.20988pt x 319.14809pt.
+e 341.
+(pdftex.def)             Requested size: 452.11942pt x 298.00415pt.
  [6 <./figures/fig_sampler_convergence.png>]
-<figures/fig_reference.png, id=199, 1084.05pt x 448.074pt>
+<figures/fig_reference.png, id=222, 1084.05pt x 448.074pt>
 File: figures/fig_reference.png Graphic file (type png)
 <use figures/fig_reference.png>
-Package pdftex.def Info: figures/fig_reference.png  used on input line 373.
-(pdftex.def)             Requested size: 411.58134pt x 170.11946pt.
-<figures/fig_2d_accuracy.png, id=200, 939.51pt x 346.896pt>
+Package pdftex.def Info: figures/fig_reference.png  used on input line 385.
+(pdftex.def)             Requested size: 353.8339pt x 146.25133pt.
+<figures/fig_2d_accuracy.png, id=223, 939.51pt x 346.896pt>
 File: figures/fig_2d_accuracy.png Graphic file (type png)
 <use figures/fig_2d_accuracy.png>
-Package pdftex.def Info: figures/fig_2d_accuracy.png  used on input line 387.
-(pdftex.def)             Requested size: 387.36938pt x 143.02754pt.
+Package pdftex.def Info: figures/fig_2d_accuracy.png  used on input line 400.
+(pdftex.def)             Requested size: 353.8339pt x 130.64674pt.
  [7 <./figures/fig_reference.png>]
-<figures/fig_calib_v2.png, id=213, 1300.86pt x 361.35pt>
+<figures/fig_calib_v2.png, id=233, 1300.86pt x 361.35pt>
 File: figures/fig_calib_v2.png Graphic file (type png)
 <use figures/fig_calib_v2.png>
-Package pdftex.def Info: figures/fig_calib_v2.png  used on input line 407.
-(pdftex.def)             Requested size: 484.20988pt x 134.50241pt.
+Package pdftex.def Info: figures/fig_calib_v2.png  used on input line 420.
+(pdftex.def)             Requested size: 452.11942pt x 125.58667pt.
  [8 <./figures/fig_2d_accuracy.png> <./figures/fig_calib_v2.png>]
-<figures/fig_6d_emulator.png, id=221, 939.51pt x 346.896pt>
+<figures/fig_6d_emulator.png, id=242, 939.51pt x 346.896pt>
 File: figures/fig_6d_emulator.png Graphic file (type png)
 <use figures/fig_6d_emulator.png>
-Package pdftex.def Info: figures/fig_6d_emulator.png  used on input line 434.
-(pdftex.def)             Requested size: 387.36938pt x 143.02754pt.
-<figures/fig_6d_w1.png, id=223, 578.16pt x 375.804pt>
+Package pdftex.def Info: figures/fig_6d_emulator.png  used on input line 445.
+(pdftex.def)             Requested size: 353.8339pt x 130.64674pt.
+<figures/fig_6d_w1.png, id=244, 578.16pt x 375.804pt>
 File: figures/fig_6d_w1.png Graphic file (type png)
 <use figures/fig_6d_w1.png>
-Package pdftex.def Info: figures/fig_6d_w1.png  used on input line 453.
-(pdftex.def)             Requested size: 251.7912pt x 163.66264pt.
- [9 <./figures/fig_6d_emulator.png> <./figures/fig_6d_w1.png>]
-<figures/fig_6d_coverage.png, id=233, 722.7pt x 361.35pt>
+Package pdftex.def Info: figures/fig_6d_w1.png  used on input line 466.
+(pdftex.def)             Requested size: 255.54836pt x 166.10545pt.
+
+[9 <./figures/fig_6d_emulator.png> <./figures/fig_6d_w1.png>]
+<figures/fig_6d_coverage.png, id=254, 722.7pt x 361.35pt>
 File: figures/fig_6d_coverage.png Graphic file (type png)
 <use figures/fig_6d_coverage.png>
-Package pdftex.def Info: figures/fig_6d_coverage.png  used on input line 508.
-(pdftex.def)             Requested size: 319.58029pt x 159.78847pt.
- [10 <./figures/fig_6d_coverage.png>]
-[11] (./main.bbl [12]
-Underfull \hbox (badness 1502) in paragraph at lines 65--68
-[]\OT1/cmr/m/n/10 Michael Be-tan-court.  A con-cep-tual in-tro-duc-tion to Hami
-l-to-nian Monte Carlo.  \OT1/cmr/m/it/10 arXiv preprint
- []
-
-) [13] (./main.aux)
+Package pdftex.def Info: figures/fig_6d_coverage.png  used on input line 516.
+(pdftex.def)             Requested size: 270.29082pt x 135.142pt.
+ [10 <./figures/fig_6d_coverage.png>] [11{/usr/share/texmf/fonts/enc/dvips/cm-s
+uper/cm-super-ts1.enc}] (./main.bbl) [12] (./main.aux)
  ***********
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2024-01-22>
  ***********
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: DE172A10617E9CAAC1059039CAC5F89B;3367.
+(rerunfilecheck)             Checksum: 10C2146F0E5713185289CF56A17A18EC;4586.
  ) 
 Here is how much of TeX's memory you used:
- 23013 strings out of 476182
- 422566 string characters out of 5795596
- 1940975 words of memory out of 5000000
- 44577 multiletter control sequences out of 15000+600000
- 570195 words of font info for 83 fonts, out of 8000000 for 9000
+ 23034 strings out of 476182
+ 422858 string characters out of 5795596
+ 1941975 words of memory out of 5000000
+ 44597 multiletter control sequences out of 15000+600000
+ 572252 words of font info for 91 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
- 84i,14n,87p,754b,742s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 84i,14n,87p,764b,742s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></us
 r/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx12.pfb></usr/shar
 e/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb></usr/share/texl
-ive/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></usr/share/texlive/te
-xmf-dist/fonts/type1/public/amsfonts/cm/cmmi12.pfb></usr/share/texlive/texmf-di
-st/fonts/type1/public/amsfonts/cm/cmmi6.pfb></usr/share/texlive/texmf-dist/font
-s/type1/public/amsfonts/cm/cmmi7.pfb></usr/share/texlive/texmf-dist/fonts/type1
-/public/amsfonts/cm/cmmi8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public
-/amsfonts/cm/cmr10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfon
-ts/cm/cmr12.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/c
-mr17.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb
-></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/s
-hare/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/share/tex
-live/texmf-dist/fonts/type1/public/amsfonts/cm/cmss10.pfb></usr/share/texlive/t
-exmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/share/texlive/texmf-d
-ist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/share/texlive/texmf-dist/fon
-ts/type1/public/amsfonts/cm/cmsy8.pfb></usr/share/texlive/texmf-dist/fonts/type
-1/public/amsfonts/cm/cmti10.pfb></usr/share/texlive/texmf-dist/fonts/type1/publ
-ic/amsfonts/cm/cmtt10.pfb></usr/share/texmf/fonts/type1/public/cm-super/sfrm109
-5.pfb>
-Output written on main.pdf (13 pages, 3040836 bytes).
+ive/texmf-dist/fonts/type1/public/amsfonts/cmextra/cmex9.pfb></usr/share/texliv
+e/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></usr/share/texlive/texm
+f-dist/fonts/type1/public/amsfonts/cm/cmmi12.pfb></usr/share/texlive/texmf-dist
+/fonts/type1/public/amsfonts/cm/cmmi6.pfb></usr/share/texlive/texmf-dist/fonts/
+type1/public/amsfonts/cm/cmmi7.pfb></usr/share/texlive/texmf-dist/fonts/type1/p
+ublic/amsfonts/cm/cmmi8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/a
+msfonts/cm/cmmi9.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts
+/cm/cmr10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr
+12.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr17.pfb>
+</usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb></usr/sh
+are/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/share/texl
+ive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/share/texlive/texm
+f-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></usr/share/texlive/texmf-dist/f
+onts/type1/public/amsfonts/cm/cmss10.pfb></usr/share/texlive/texmf-dist/fonts/t
+ype1/public/amsfonts/cm/cmsy10.pfb></usr/share/texlive/texmf-dist/fonts/type1/p
+ublic/amsfonts/cm/cmsy6.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/a
+msfonts/cm/cmsy7.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts
+/cm/cmsy8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cms
+y9.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmti10.pfb
+></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmti9.pfb></usr/
+share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmtt10.pfb></usr/share/
+texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmtt9.pfb></usr/share/texmf/f
+onts/type1/public/cm-super/sfrm1095.pfb>
+Output written on main.pdf (12 pages, 3124926 bytes).
 PDF statistics:
- 381 PDF objects out of 1000 (max. 8388607)
- 304 compressed objects within 4 object streams
- 80 named destinations out of 1000 (max. 500000)
- 221 words of extra memory for PDF output out of 10000 (max. 10000000)
+ 428 PDF objects out of 1000 (max. 8388607)
+ 338 compressed objects within 4 object streams
+ 75 named destinations out of 1000 (max. 500000)
+ 253 words of extra memory for PDF output out of 10000 (max. 10000000)
 

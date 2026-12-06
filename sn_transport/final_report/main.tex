@@ -1,5 +1,5 @@
 \documentclass[11pt]{article}
-\usepackage[margin=0.9in]{geometry}
+\usepackage[margin=0.85in]{geometry}
 \usepackage{enumitem}
 \setlist{itemsep=1pt,topsep=2pt,parsep=0pt}
 \usepackage{amsmath,amssymb}
@@ -14,10 +14,16 @@
 \usepackage[colorlinks=true,linkcolor=black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 \captionsetup{font=small,labelfont=bf}
 \setlength{\parskip}{3pt}
-\renewcommand{\bibfont}{\small}
+\renewcommand{\bibfont}{\footnotesize}
 \setlength{\bibsep}{1pt}
+% let floats share pages with text instead of leaving half-empty pages
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
 
-% ---- numbers from sampler_comparison.py (filled from its printed summary) ----
+% numbers from sampler_comparison.py (filled from its printed summary) -
 \input{sampler_numbers.tex}
 
 \newcommand{\Rhat}{\widehat{R}}
@@ -31,49 +37,69 @@
 \begin{document}
 \maketitle
 
-% =====================================================================
-\section{Summary}
-
-\paragraph{Research question.}
-A collimated beam enters one face of a five-layer shielded slab at a controllable angle,
-and the partial currents leaving both faces are measured. From these currents we want the total
-cross section $\St$ and scattering ratio $c$ of the three materials, plus the beam strength $J_0$
-as a nuisance parameter. The question is: how many transport solves does a gradient-enhanced
-Gaussian process (GE-GP) need, compared with a standard GP, to reproduce the full-order posterior
-of the layer properties with calibrated 90\,\% intervals?
-
-\paragraph{Why it matters.}
-Production transport calculations take minutes to hours per run. The number of solves a surrogate
-needs therefore sets the run budget for inverting real shielding data. The calibration result says
-whether the surrogate's error bars can be trusted. The one-dimensional problem studied here is cheap
-enough (1.3\,ms per solve) that the exact posterior can be computed directly and every surrogate can
-be graded against it.
-
-\paragraph{Answer.}
-\begin{itemize}
-\item Two parameters (exact grid posteriors): GE-GP reaches KL$<0.01$ from the reference
-  posterior with $N=20$ solves; the GP needs $N=80$. That is 4$\times$ fewer solves, or
-  2.8$\times$ less transport time after charging the adjoint gradients (a gradient solve costs
-  1.45 plain solves).
-\item Six parameters + beam strength: the GE-GP emulator at $N=40$ is as accurate as the GP
-  at $N=160$ (again 4$\times$). Graded against a converged HMC reference posterior, GE-GP posteriors
-  match GP posteriors with 2-4$\times$ fewer solves.
-\item Calibration: putting the surrogate variance $s^2$ in the likelihood always helps, but
-  it does not make an under-trained GP calibrated. In 2D at $N=10$, GP coverage of nominal 90\,\%
-  intervals rises from 0.28 to 0.41, while GE-GP reaches 0.83. Both surrogates reach the full-order
-  coverage (0.90) by $N=80$. The GP's predictive variance is too small by a factor of 1.3-3,
-  mostly near the faces of the prior box. Where it is large instead (unexplored corners), $s^2$ can
-  create spurious local modes that trap chains.
-\item Sampling: the original adaptive-Metropolis runs did not converge (split-$\Rhat$ 1.2-3).
-  The reference posterior was computed with Hamiltonian Monte Carlo (HMC) on adjoint gradients (all
-  $\Rhat\le1.03$). An equal-cost comparison of three samplers (Sec.~\ref{sec:hmc}) shows that the original
-  runs were about 4$\times$ too short. With $\sim2\times10^5$ solves per chain, adaptive Metropolis
-  also converges and is in fact the most efficient sampler for this 7-parameter problem. HMC's
-  advantage here is reliability (92\,\% vs 2\,\% acceptance, monotone $\Rhat$), not cost.
-\end{itemize}
+\begin{abstract}
+\noindent
+Inverting shielding measurements with a transport code means running that code inside a Bayesian
+sampler, which is only affordable through a surrogate. This report asks how many transport solves a
+gradient-enhanced Gaussian process (GE-GP), trained on adjoint sensitivities, needs compared with a
+standard GP before its posterior matches the full-order one and its 90\,\% intervals can be trusted.
+On a five-layer $S_N$ slab with seven unknowns, GE-GP needs about 4$\times$ fewer solves
+(2.8$\times$ less transport time once the adjoint is paid for), and its intervals are close to
+calibrated at budgets where the GP's are badly over-confident. Adding the surrogate variance to the
+likelihood always moves coverage toward nominal, but it cannot rescue an under-trained GP, and in
+unexplored corners of the prior it creates spurious modes that trap chains.
+\end{abstract}
 
 % =====================================================================
-\section{Problem Formulation}
+\section{Introduction}
+
+Suppose a shielding experiment has measured how much of a beam a layered slab reflects and transmits,
+and we want the material properties that produced those numbers, with honest error bars. Bayesian
+inversion gives exactly that, but a sampler needs $10^5$ to $10^6$ likelihood evaluations, and each
+one is a transport solve. For a production code at minutes to hours per run, that is out of reach, so
+the solve is replaced by a cheap surrogate trained on a few dozen runs. Two questions then decide
+whether the answer is usable: how many training runs the surrogate needs, and whether its error bars
+mean what they say.
+
+Gradient enhancement is an obvious lever. One adjoint solve returns the derivative of a measured
+current with respect to every parameter for little more than the cost of the forward solve, so each
+training run yields $1+p$ numbers instead of one. Whether those extra numbers translate into a
+cheaper inverse problem, and not just a better fit, is the subject of this report:
+
+\begin{quote}
+\emph{How many transport solves does a GE-GP need, compared with a standard GP, to reproduce the
+full-order posterior of the layer properties with calibrated 90\,\% intervals?}
+\end{quote}
+
+The test problem (Sec.~\ref{sec:problem}) is a one-dimensional slab that is cheap enough (1.3\,ms per
+solve) for the exact posterior to be computed and every surrogate to be graded against it. That is
+deliberate: production problems are where the method matters, but only a cheap one lets us check the
+answer. Table~\ref{tab:headline} collects the headline numbers; the rest of the report explains
+where they come from and how far they can be trusted.
+
+\begin{table}[!tbp]
+\centering\small
+\caption{GE-GP needs about 4$\times$ fewer transport solves than a GP on every
+accuracy measure and is better calibrated at small budgets. Each GE-GP solve includes an adjoint, which
+costs 1.45 plain solves.}
+\label{tab:headline}
+\begin{tabular}{@{}lcccl@{}}\toprule
+Measure & GP & GE-GP & Full-order & Section\\\midrule
+2D: solves to reach KL$\,<0.01$ from the reference & 80 & 20 & n/a & \ref{sec:acc2d}\\
+6D: solves to reach emulator RMSE $\approx0.02$ & 160 & 40 & n/a & \ref{sec:emu6d}\\
+6D: solves to reach posterior W1/width $\approx0.05$ & 160 & 80 & n/a & \ref{sec:post6d}\\
+2D: coverage of 90\,\% intervals at $N=10$ & 0.41 & 0.83 & 0.90 & \ref{sec:cal2d}\\
+6D: coverage of 90\,\% intervals at $N=80$ & 0.83 & 0.88 & 0.86-0.87 & \ref{sec:cov6d}\\\bottomrule
+\end{tabular}
+\end{table}
+
+The reference posterior was harder to sample than expected, which turned into a direct test of
+whether Hamiltonian Monte Carlo was really needed (Sec.~\ref{sec:reference}). The variance-aware
+likelihood also proved harder to use than expected (Sec.~\ref{sec:modes}).
+
+% =====================================================================
+\section{The Inverse Problem}
+\label{sec:problem}
 
 \subsection{Forward model}
 The forward model is one-group, steady-state slab transport with isotropic scattering and no
@@ -83,10 +109,10 @@ volumetric source:
 \label{eq:transport}
 \end{equation}
 The geometry is symmetric (Fig.~\ref{fig:geom}): shield (0.5\,cm), dielectric (1\,cm), core (1\,cm),
-dielectric, shield. A beam of strength $J_0$ enters the left face in direction $\mu_0=\cos\vartheta_0$;
-the right face is vacuum. Because $\mu_0$ is generally not a quadrature direction, the uncollided
+dielectric, shield. A beam of strength $J_0$ enters the left face in direction $\mu_0=\cos\vartheta_0$,
+and the right face is vacuum. Because $\mu_0$ is generally not a quadrature direction, the uncollided
 beam is computed analytically (exact cell averages), and the collided flux solves the $S_N$
-equations driven by the first-collision source $q=c\St\bar\phi_u$. The discretization is
+equations driven by the first-collision source $q=c\St\bar\phi_u$, where $\bar\phi_u$ is the uncollided scalar flux. The discretization is
 Gauss-Legendre $S_{16}$ in angle and diamond difference in space at 25 cells/cm (100 cells). All
 cell-edge unknowns are assembled into one sparse system $A u = s$ and solved by LU decomposition
 \citep{lewis1984}. The measured quantities are the exiting partial currents
@@ -94,12 +120,18 @@ cell-edge unknowns are assembled into one sparse system $A u = s$ and solved by 
 J_L=\sum_{\mu_n<0} w_n|\mu_n|\psi_n(0),\qquad
 J_R=J_0e^{-\tau/\mu_0}+\sum_{\mu_n>0} w_n\mu_n\psi_n(L),
 \end{equation}
-at six beam angles $\vartheta_0\in\{0^\circ,30^\circ,45^\circ,60^\circ,70^\circ,80^\circ\}$. This gives
-12 data. Figure~\ref{fig:sens} shows why angles matter: a grazing beam has its first collisions in
-the shield, so the angle dependence carries depth information that a single measurement does not.
-In one-group diffusion, every boundary measurement of this slab reduces to two numbers.
+where $w_n$ are the quadrature weights and $\tau$ is the total optical thickness. They are recorded at
+six beam angles, $\vartheta_0\in\{0^\circ,30^\circ,45^\circ,60^\circ,70^\circ,80^\circ\}$, which gives
+12 data points for a synthetic experiment.
 
-\begin{figure}[!htbp]
+Transport rather than diffusion is used here because it extracts more information from each measurement.
+In one-group diffusion, every boundary measurement of this slab reduces to two
+numbers, so most of the seven unknowns would be invisible. Transport is richer: a grazing beam has its
+first collisions in the shield, while a normal beam reaches the core, so the way the currents change
+with angle carries depth information (Fig.~\ref{fig:sens}). The beam angle is the experimental design
+variable.
+
+\begin{figure}[!tbp]
 \centering
 \begin{tikzpicture}[x=1.15cm,y=1cm]
 \definecolor{sh}{HTML}{500000}\definecolor{di}{HTML}{E8D4D4}\definecolor{co}{HTML}{A65A5A}
@@ -107,7 +139,7 @@ In one-group diffusion, every boundary measurement of this slab reduces to two n
 \fill[co] (1.5,0) rectangle (2.5,1.6); \fill[di] (2.5,0) rectangle (3.5,1.6);
 \fill[sh] (3.5,0) rectangle (4.0,1.6);
 \foreach \x/\l/\c in {0.25/S/white,1.0/D/sh,2.0/C/white,3.0/D/sh,3.75/S/white} \node[\c] at (\x,0.8) {\textsf{\l}};
-\draw[-latex,very thick,sh] (-1.4,2.1) -- (0,1.0) node[pos=0.1,above left] {\small beam $J_0$, $\vartheta_0=0$-$80^\circ$};
+\draw[-latex,very thick,sh] (-1.4,2.1) -- (0,1.0) node[pos=0.1,above left] {\small beam $J_0$, $\vartheta_0=0$--$80^\circ$};
 \draw[-latex,very thick,blue!70!black] (0,0.6) -- (-1.3,-0.1) node[below] {\small $J_L$ reflected};
 \draw[-latex,very thick,orange!80!black] (4.0,0.8) -- (5.3,0.8) node[right] {\small $J_R$ transmitted};
 \node[below,font=\small] at (2,-0.05) {0.5, 1, 1, 1, 0.5 cm};
@@ -117,232 +149,100 @@ the beam strength $J_0$. Data: $J_L$ and $J_R$ at six beam angles.}
 \label{fig:geom}
 \end{figure}
 
-\begin{figure}[!htbp]
+\begin{figure}[!tbp]
 \centering
-\includegraphics[width=0.9\linewidth]{figures/fig_angle_sensitivity.png}
-\caption{\textbf{The beam angle is the experimental design variable.} Left: exiting currents at the
+\includegraphics[width=0.8\linewidth]{figures/fig_angle_sensitivity.png}
+\caption{Left: exiting currents at the
 truth. Middle and right: log-sensitivities $\partial\log J/\partial\log\theta_j$ (from the adjoint) change
 with angle differently for each parameter, which is what lets the angle sweep separate them. The
 reflected current is nearly blind to the core.}
 \label{fig:sens}
 \end{figure}
 
-\subsection{Uncertain inputs, noise and statistical model}
-The six material parameters $\theta=(\Sigma_{t,S},\Sigma_{t,D},\Sigma_{t,C},c_S,c_D,c_C)$ have independent uniform
-priors: $\Sigma_{t,S}\in[1,3]$, $\Sigma_{t,D}\in[0.2,1]$, $\Sigma_{t,C}\in[0.5,2]$\,cm$^{-1}$, and $c\in[0.05,0.95]$
-for each material. The truth is $(2.0,0.6,1.2,0.3,0.9,0.5)$. Using $(\St,c)$ rather than $(\St,\Sigma_s)$
-makes every point of the box physical. The noise model, stated explicitly:
+\subsection{Unknowns, noise and statistical model}
+The six material parameters $\theta=(\Sigma_{t,S},\Sigma_{t,D},\Sigma_{t,C},c_S,c_D,c_C)$ have independent
+uniform priors. The cross sections range over $[1,3]$, $[0.2,1]$ and $[0.5,2]$\,cm$^{-1}$ for shield,
+dielectric and core, and each scattering ratio over $[0.05,0.95]$. The truth is $(2.0,0.6,1.2,0.3,0.9,0.5)$. Using $(\St,c)$ rather than $(\St,\Sigma_s)$
+makes every point of the box physical. The statistical model is
 \begin{equation}
 d_k=\log J_0+\log J_k(\theta)+\varepsilon_k,\qquad
 \varepsilon_k\sim\mathcal N(0,\sigma^2),\quad
 \sigma^2=\sigma_\text{meas}^2+\sigma_\text{model}^2,
 \label{eq:stat}
 \end{equation}
-\begin{itemize}
-\item $\sigma_\text{meas}=0.01$: 1\,\% relative measurement noise per current;
-\item $\sigma_\text{model}=0.003$: an allowance for $S_{16}$ discretization error, so $\sigma=0.0104$;
-\item $\log J_0\sim\mathcal N(0,0.05^2)$: a 5\,\% beam-strength calibration uncertainty.
-\end{itemize}
-Synthetic data are generated with a finer model ($S_{48}$, 100 cells/cm) plus noise, so inference never
-uses the same discretization as the data. $J_0$ enters additively in log space, so it is handled
-exactly in the likelihood and the surrogates only model the 12 log currents over $\theta$.
+with 1\,\% relative measurement noise per current ($\sigma_\text{meas}=0.01$), an allowance of
+$\sigma_\text{model}=0.003$ for $S_{16}$ discretization error (so $\sigma=0.0104$), and a 5\,\%
+beam-strength calibration uncertainty, $\log J_0\sim\mathcal N(0,0.05^2)$. Synthetic data come from a
+finer model ($S_{48}$, 100 cells/cm) plus noise, so inference never uses the discretization that made
+the data. Because $J_0$ enters additively in log space, it is handled exactly in the likelihood, and the
+surrogates only model the 12 log currents over $\theta$.
 
-\subsection{Identifiability}
+\subsection{What the data can and cannot see}
 At the truth, the singular values of the log-sensitivity matrix
 $\partial\log J/\partial\log(\theta,J_0)$ are 8.7, 3.0, 0.82, 0.66, 0.16, $9\times10^{-3}$ and
-$1.3\times10^{-4}$. About five combinations are
-informed. The weakest direction is mostly $(-0.72\,\Sigma_{t,D}+0.61\,\Sigma_{t,C})$: it trades optical thickness
-between dielectric and core at nearly fixed total. Adding angles (6$\to$30) scales all singular values
-by about $\sqrt{\#\text{angles}}$ but does not remove this direction. The posterior is therefore a long,
-thin, curved ridge that reaches the $c_D=0.95$ prior bound. This geometry drives the sampler choice
-in Sec.~\ref{sec:hmc}.
+$1.3\times10^{-4}$, so about five of the seven combinations are informed. The weakest direction is
+mostly $(-0.72\,\Sigma_{t,D}+0.61\,\Sigma_{t,C})$: it trades optical thickness between dielectric and core at
+nearly fixed total. Adding angles (6$\to$30) scales every singular value by about
+$\sqrt{\#\text{angles}}$ but does not remove this direction; breaking it needs a different kind of
+measurement. The posterior is therefore a long, thin, curved ridge that runs into the $c_D=0.95$ prior
+bound. That shape will come back in Section~\ref{sec:reference}, where it decides how the posterior can
+be sampled.
 
 % =====================================================================
 \section{Methods}
 
 \subsection{Adjoint gradients}
-For each measured functional $Q=g^\top u$ the adjoint solve $A^\top\lambda=g$ gives
-$\partial Q/\partial p=\lambda^\top(\partial s/\partial p-(\partial A/\partial p)u)$. Two chain-rule terms are added
-for the uncollided beam's dependence on $\St$. $A$ and $g$ do not depend on $\mu_0$, so one LU
+For each measured functional $Q=g^\top u$, the adjoint solve $A^\top\lambda=g$ gives
+$\partial Q/\partial p=\lambda^\top(\partial s/\partial p-(\partial A/\partial p)u)$, plus two chain-rule terms
+for the uncollided beam's dependence on $\St$. Neither $A$ nor $g$ depends on $\mu_0$, so one LU
 factorization, one multi-right-hand-side forward solve for all six angles, and two adjoint solves
-(one per face) give all $12\times6$ derivatives. On an idle machine a solve costs 1.31\,ms and a
-solve with the full Jacobian costs 1.90\,ms. A gradient training point costs 1.45 plain
-points, and this ratio is charged in every cost comparison.
+(one per face) give all $12\times6$ derivatives. On an idle machine a plain full-order-model (FOM) solve costs 1.31\,ms and a
+solve with the full Jacobian 1.90\,ms. A gradient training point therefore costs 1.45 plain points,
+and that ratio is charged in every cost comparison below.
 
 \subsection{Surrogates}
-One GP per log current is trained on a Latin-hypercube design of $N\in\{10,20,40,80,160\}$ points.
-Inputs are mapped to $[0,1]^p$ by the prior box and outputs are standardized.
-\begin{itemize}
-\item GP: ARD squared-exponential kernel plus a white-noise term, with maximum-likelihood
-  hyperparameters \citep{rasmussen2006gp}.
-\item GE-GP: the same kernel, conditioned jointly on the values and the six adjoint
-  derivatives at every training point \citep{solak2003derivative,laurent2019ge}. Each point
-  therefore contributes $1+p=7$ observations. The hyperparameters are fit with an exact analytic
-  gradient of the log marginal likelihood, which I derived for the joint kernel. Compared with the
-  repository's finite-difference fitter, this cut the 6D fit at $N=80$ from 749\,s to 17\,s while
-  reaching the same optimum.
-\end{itemize}
-Both surrogates return the predictive mean $\mu(\theta)$, the variance $s^2(\theta)$, and the exact
-gradients of both, which HMC needs.
+One GP per log current is trained on a Latin-hypercube (LHS) design of $N\in\{10,20,40,80,160\}$
+points, with inputs mapped to $[0,1]^p$ by the prior box and outputs standardized. The GP
+uses a squared-exponential kernel with automatic relevance determination (ARD) plus a white-noise term, with maximum-likelihood
+hyperparameters \citep{rasmussen2006gp}. The GE-GP uses the same kernel, conditioned jointly
+on the values and the six adjoint derivatives at every training point
+\citep{solak2003derivative,laurent2019ge}, so each point contributes $1+p=7$ observations. Its
+hyperparameters are fit with an exact analytic gradient of the log marginal likelihood, which I derived
+for the joint kernel. That cut the 6D fit at $N=80$ from 749\,s (the repository's finite-difference
+fitter) to 17\,s at the same optimum. Both surrogates return the predictive mean $\mu(\theta)$, the
+variance $s^2(\theta)$, and exact gradients of both.
 
 \subsection{Likelihoods}
-The surrogate replaces the solve inside the likelihood:
+The surrogate replaces the solve inside the likelihood in one of two ways:
 \begin{align}
 \text{mean-only:}\quad & p(d\mid\theta,J_0)=\mathcal N\!\left(d-b;\ \log J_0+\mu(\theta),\ \Sigma\right),\\
-s^2\text{-aware:}\quad & p(d\mid\theta,J_0)=\mathcal N\!\left(d-b;\ \log J_0+\mu(\theta),\ \Sigma+\operatorname{diag}s^2(\theta)\right),
+s^2\text{-aware:}\quad & p(d\mid\theta,J_0)=\mathcal N\!\left(d-b;\ \log J_0+\mu(\theta),\ \Sigma+\operatorname{diag}s^2(\theta)\right).
 \end{align}
-following the Kennedy-O'Hagan idea of inflating the likelihood by the emulator uncertainty
-\citep{kennedy2001calibration}. With $b=0$ and $\Sigma=\sigma^2I$ this is Eq.~\eqref{eq:stat}. The
-$S_{16}$ error turned out to be a coherent bias, not noise (Fig.~\ref{fig:calib2d}, left). I therefore
-also estimated $b$ and a discrepancy covariance from 300 (2D) or 480 (6D) paired fine/$S_{16}$ runs
-over the prior, giving $\Sigma=\sigma_\text{meas}^2I+\operatorname{Cov}(\delta)$.
+The second follows Kennedy and O'Hagan in inflating the likelihood by the emulator's own uncertainty
+\citep{kennedy2001calibration}: where the surrogate is unsure, the data should pull less hard. With
+$b=0$ and $\Sigma=\sigma^2I$ both reduce to Eq.~\eqref{eq:stat}. The $S_{16}$ error turned out to be a
+coherent bias rather than noise (Fig.~\ref{fig:calib2d}, left), so I also estimated $b$ and a
+discrepancy covariance from 300 (2D) or 480 (6D) paired fine/$S_{16}$ runs over the prior, giving
+$\Sigma=\sigma_\text{meas}^2I+\operatorname{Cov}(\delta)$.
 
-\subsection{Evaluation}
-\begin{itemize}
-\item 2D case ($\Sigma_{t,S}$, $c_S$ active, others fixed at truth, $J_0$ known): the
-  fallback. Posteriors are computed on adaptive grids, so they are exact and need no sampler. The
-  accuracy metric is KL(reference\,$\|$\,surrogate). Three LHS designs per $N$ are used, and coverage
-  is computed over $R=200$ datasets drawn from the prior.
-\item 6D + $J_0$ case: the metric is the largest marginal Wasserstein-1 distance to the HMC
-  reference, normalized by the prior width. Emulator RMSE and $z$-rms $=\mathrm{rms}(e/s)$ are
-  measured on 500 prior draws, with three designs per $N$. Coverage uses $R=30$ datasets at $N=80$.
-\item Calibration: the empirical coverage of central 90\,\% intervals, plus the posterior CDF
-  at the truth (simulation-based calibration ranks \citep{talts2018sbc}), which should be uniform.
-\end{itemize}
+\subsection{How the surrogates are graded}
+Two versions of the problem are used. In the 2D case, only $\Sigma_{t,S}$ and $c_S$ are free (the rest
+are fixed at the truth and $J_0$ is known). Its posteriors are computed on adaptive grids, so they are
+exact and need no sampler, and accuracy is measured by the Kullback-Leibler divergence KL(reference\,$\|$\,surrogate) over three LHS
+designs per $N$. In the 6D\,+\,$J_0$ case, accuracy is the largest marginal Wasserstein-1 (W1)
+distance to the MCMC reference, divided by the prior width; emulator RMSE and
+$z$-rms\,$=\mathrm{rms}(e/s)$ are measured on 500 prior draws over three designs per $N$. Calibration is
+measured in both cases by the empirical coverage of central 90\,\% intervals over many synthetic
+datasets ($R=200$ in 2D, $R=30$ in 6D at $N=80$), and by the posterior CDF at the truth, whose
+distribution should be uniform (simulation-based calibration \citep{talts2018sbc}).
 
-% =====================================================================
-\subsection{Sampling the posterior}
-\label{sec:hmc}
+\subsection{Verification}
+The solver, adjoint and surrogate code were checked against exact or independent results
+(Table~\ref{tab:verif}). The check that matters most for inference is the last solver row: $S_{16}$
+currents are off by 0.2-0.8\,\%, which is why a model-error term is needed at all.
 
-\paragraph{The problem.}
-The original plan used adaptive Metropolis (AM) \citep{haario2001am}, a random walk whose Gaussian
-proposal covariance is learned from the chain's history. Those runs did not converge:
-split-$\Rhat$ was 1.2-3 for $4\times10^4$ steps per chain in physical coordinates, 1.2-1.8 for
-$4\times10^4$ steps in logit coordinates, and 1.5-2.3 for an affine-invariant ensemble sampler. The
-cause is the geometry of the posterior. Measured from the converged reference samples, in the
-unconstrained coordinates the samplers use:
-\begin{itemize}
-\item the global posterior covariance has condition number $\approx9\times10^4$, with standard
-  deviations from 0.006 to 1.85;
-\item the ridge is curved. At a typical posterior point, the global covariance places
-  about 2100$\times$ (10-90\,\%: 900-5000$\times$) more variance along the locally narrowest
-  direction than the local curvature allows. The narrow direction rotates by only $6$-$10^\circ$
-  along the ridge, but the ridge is about 300$\times$ longer than it is thin, so even a small rotation
-  matters.
-\end{itemize}
-AM proposes from one global covariance. That corrects the scale and orientation of a straight ridge,
-but not a curved one. A proposal at the optimal random-walk scale ($2.38^2/d$
-\citep{roberts2001scaling}) is still about 40$\times$ too wide across the ridge, so most proposals
-land off the crest and are rejected. The prediction is not that AM cannot converge, but that it
-converges slowly: only 1-2\,\% of proposals are accepted, each accepted move is small, and a random
-walk covers distance $\propto\sqrt n$ in $n$ steps. It therefore needs on the order of $10^5$ steps
-per chain, not $10^4$.
-
-\paragraph{What HMC does differently.}
-HMC \citep{neal2011hmc,betancourt2017intro} adds a momentum $p$ and simulates the dynamics of
-\begin{equation}
-H(u,p)=-\log\pi(u)+\tfrac12p^\top M^{-1}p
-\end{equation}
-with the leapfrog integrator
-\begin{equation}
-p\leftarrow p+\tfrac{\epsilon}{2}\nabla\log\pi(u),\qquad
-u\leftarrow u+\epsilon M^{-1}p,\qquad
-p\leftarrow p+\tfrac{\epsilon}{2}\nabla\log\pi(u),
-\end{equation}
-repeated $L$ times. The end point is then accepted with probability $\min(1,e^{-\Delta H})$.
-\begin{enumerate}
-\item The gradient steers the trajectory along the curve. When the path starts to leave the
-  crest, $\nabla\log\pi$ points back toward it, so the trajectory bends with the ridge. The step
-  $\epsilon$ is still limited by the local width, but the $L\approx60$ steps add up coherently:
-  distance grows $\propto L$, not $\propto\sqrt L$.
-\item Energy is nearly conserved, so these long moves are accepted with probability
-  \HMCaccept, against \AMaccept\,\% for AM.
-\end{enumerate}
-The implementation choices and what each one handles:
-\begin{itemize}
-\item a logit transform $u=\operatorname{logit}((\theta-\ell)/(h-\ell))$, with its Jacobian, removes
-  the box edges;
-\item a dense mass matrix $M^{-1}$ is learned in Stan-style doubling warmup windows \citep{stan2024}.
-  It removes the global scale and rotation, so the gradient only has to handle the curvature;
-\item the step size is set by dual averaging to a target acceptance of 0.8 \citep{hoffman2014nuts};
-\item the trajectory length is randomized ($\pm50\,\%$);
-\item each chain starts at an independent prior draw moved to the mode region by an optimizer.
-\end{itemize}
-HMC is affordable only because of the adjoint. A gradient costs 1.45 plain solves rather than the
-$1+7=8$ that finite differences would need.
-
-\paragraph{Head-to-head comparison.}
-Three samplers were run on the same posterior (the reference dataset). Each used the same 8 dispersed
-starts, each moved to the mode region by the same optimizer, and the same Laplace covariance as its
-initial proposal or metric. Each had the same budget of $\AMsteps$ FOM-equivalent solves per chain,
-with gradient solves charged at 1.45:
-\begin{itemize}
-\item AM in physical coordinates with out-of-box proposals rejected, which is the original setup;
-\item AM in logit coordinates;
-\item HMC in logit coordinates, which pays for its 1000 warmup iterations ($\approx\HMCwarm$ solves).
-\end{itemize}
-AM discards the first half of each chain as burn-in. Figure~\ref{fig:sampler} shows the results.
-
-\begin{table}[!htbp]
-\centering\small
-\caption{Equal-cost sampler comparison ($\AMsteps$ FOM-equivalent solves per chain, 8 chains, same
-starts). W1 is the max marginal Wasserstein-1 distance to the independent reference run, divided by
-the prior width.}
-\label{tab:samplers}
-\resizebox{\linewidth}{!}{%
-\begin{tabular}{lccccc}\toprule
-Sampler & acceptance & first $\Rhat<1.05$ & final worst $\Rhat$ & smallest ESS & W1 to reference\\\midrule
-AM, physical coords (original) & $\PHaccept$\,\% & $\approx1.7\times10^5$ & $\PHRhatFinal$ & $\PHESSFinal$ & $\PHWref$\\
-AM, logit coords & $\AMaccept$\,\% & $\approx1.7\times10^5$\,(then hovers) & $\AMRhatFinal$ & $\AMESSFinal$ & $\AMWref$\\
-HMC, logit coords & \HMCaccept & $\approx\HMCpassBudget$ & $\HMCRhatFinal$ & $\HMCESSFinal$ & $\HMCWref$\\\bottomrule
-\end{tabular}}
-\end{table}
-
-\begin{itemize}
-\item All three converge, given $\sim2\times10^5$ solves per chain, and all three reproduce
-  the reference posterior to within Monte Carlo error (Table~\ref{tab:samplers}).
-\item The original setup was not broken; it was under-budgeted. At the $4\times10^4$ steps used
-  originally, the physical-coordinate AM curve in Fig.~\ref{fig:sampler}a is at $\Rhat\approx1.15$, which
-  matches the 1.2-3 seen then (those chains also started near a single MAP). With $3\times10^5$ steps
-  the same sampler reaches $\Rhat=\PHRhatFinal$.
-\item At equal cost, the physical-coordinate AM was the most efficient sampler here, with a
-  smallest ESS of $\PHESSFinal$ against $\HMCESSFinal$ for HMC. The logit transform, which helps HMC by
-  removing the bounds, hurts AM (ESS $\AMESSFinal$). The likely reason is that the posterior presses
-  against the $c_D=0.95$ bound, where the logit map stretches the space and gives the target heavy
-  tails that a Gaussian random walk handles poorly.
-\item HMC's advantages are reliability, not raw efficiency in 7 dimensions. Its acceptance is
-  85-99\,\% against 1-2\,\%, its $\Rhat$ falls monotonically after warmup instead of hovering, and it
-  needs no hand-chosen burn-in. Its cost is the warmup, about $\HMCwarm$ solves or a quarter of the
-  budget, before any draw is kept.
-\end{itemize}
-
-These results differ from my previous statement. The switch to HMC fixed the reference because it came with
-a much larger budget (about $2.4\times10^5$ gradient solves per chain), not because random-walk
-Metropolis cannot sample this posterior. The geometry argument above is still right: it explains why
-AM accepts only 1-2\,\% of its moves and needs $\sim10^5$ steps. In 7 dimensions, however, that is
-affordable. HMC is expected to pull ahead as the dimension grows: for well-tuned samplers the cost
-per independent draw grows roughly as $d$ for a random walk and $d^{1/4}$ for HMC
-\citep{neal2011hmc,roberts2001scaling}. Its efficiency here could also be improved, since the
-trajectory length was not tuned and the 64-step cap was often reached. This comparison uses one
-dataset and one set of starts. I kept the HMC reference because it is converged by every diagnostic
-and agrees with all three samplers.
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\linewidth]{figures/fig_sampler_convergence.png}
-\caption{\textbf{All three samplers converge with a long enough run; the original runs were simply too
-short.} Equal-cost comparison on the 6D + $J_0$ posterior (8 chains each,
-same starts, same target, cost in FOM-equivalent solves per chain). (a) Worst split-$\Rhat$ over the
-7 parameters. (b) Smallest bulk ESS. (c-e) Traces of the worst-mixing parameter for each sampler,
-with the acceptance rate; the shaded band is HMC warmup.}
-\label{fig:sampler}
-\end{figure}
-
-
-% =====================================================================
-\section{Verification}
-\begin{table}[!htbp]
-\centering\small
+\begin{table}[!tbp]
+\centering\footnotesize
 \caption{Verification checks (run by \texttt{sn\_solver.py}, \texttt{slab\_experiment.py} and the surrogate tests).}
 \label{tab:verif}
 \begin{tabular}{@{}p{0.36\linewidth}p{0.58\linewidth}@{}}\toprule
@@ -359,19 +259,131 @@ GE-GP marginal likelihood & value matches repository code to $10^{-13}$; gradien
 \end{tabular}
 \end{table}
 
-The solver, adjoint and surrogate checks are listed in Table~\ref{tab:verif}. The reference
-posterior (Fig.~\ref{fig:ref}) uses 8 HMC chains from dispersed prior starts, each with 1000 warmup and
-3000 kept draws. All eight optimizer runs reach the same mode (log posterior 44.08), so there is no sign
-of multimodality. Every rank-normalized split-$\Rhat$ is at most 1.028 \citep{vehtari2021rhat}, and bulk
-and tail ESS are at least 473 and 414 for every parameter. A shorter run (1500 draws per chain) gave a
-max $\Rhat$ of 1.053, which is why the long run is the reference. There were 125 divergent transitions
-in 24\,000 draws (0-44 per chain). Divergences mark regions where the step size is locally too large;
-they do not show up as disagreement between chains, but they are a caveat on the tails.
+% =====================================================================
+\section{A Reference Worth Grading Against}
+\label{sec:reference}
 
-\begin{figure}[!htbp]
+Every 6D result in this report is a distance to the full-order posterior. Because this problem is not a
+published benchmark, there is no literature solution to compare against, so the reference itself had
+to be shown to be accurate.
+
+\subsection{Why a random walk struggles here}
+The original plan used adaptive Metropolis (AM) \citep{haario2001am}, a random walk whose Gaussian
+proposal covariance is learned from the chain's history. Those runs did not converge: split-$\Rhat$
+was 1.2-3 with $4\times10^4$ steps per chain in physical coordinates, 1.2-1.8 in logit coordinates,
+and 1.5-2.3 for an affine-invariant ensemble sampler.
+
+The ridge from Section~\ref{sec:problem} explains why. Measured from the converged samples, in the
+unconstrained coordinates the samplers use, the posterior covariance has a condition number of about
+$9\times10^4$, with standard deviations from 0.006 to 1.85. A single global covariance can undo that
+scale and orientation, but only for a straight ridge, and this one is curved. Its narrow direction
+rotates by only 6-10$^\circ$ along its length, but the ridge is about 300$\times$ longer than it is
+thin, so even that small rotation matters. At a typical posterior point, the global covariance puts
+about 2100$\times$ (10-90\,\%: 900-5000$\times$) more variance along the locally narrowest direction
+than the local curvature allows. A proposal at the optimal random-walk scale ($2.38^2/d$
+\citep{roberts2001scaling}) is therefore still about 40$\times$ too wide across the ridge. Most
+proposals land off the crest and are rejected.
+
+That argument predicts slow convergence, not failure. With only 1-2\,\% of proposals accepted, each
+accepted move small, and a random walk covering distance $\propto\sqrt n$ in $n$ steps, AM should need on
+the order of $10^5$ steps per chain rather than $10^4$. Keep that prediction in mind.
+
+\subsection{What Hamiltonian Monte Carlo changes}
+HMC \citep{neal2011hmc,betancourt2017intro} adds a momentum $p$ and simulates the dynamics of
+$H(u,p)=-\log\pi(u)+\tfrac12p^\top M^{-1}p$ with the leapfrog integrator
+\begin{equation}
+p\leftarrow p+\tfrac{\epsilon}{2}\nabla\log\pi(u),\qquad
+u\leftarrow u+\epsilon M^{-1}p,\qquad
+p\leftarrow p+\tfrac{\epsilon}{2}\nabla\log\pi(u),
+\end{equation}
+repeated $L$ times, and accepts the end point with probability $\min(1,e^{-\Delta H})$. Two things
+change relative to a random walk. First, the gradient steers the trajectory along the curve: when the
+path starts to leave the crest, $\nabla\log\pi$ points back toward it, so the trajectory bends with the
+ridge. The step $\epsilon$ is still limited by the local width, but the $L\approx60$ steps add up
+coherently, so distance grows $\propto L$ rather than $\propto\sqrt L$. Second, energy is nearly
+conserved, so these long moves are accepted with probability \HMCaccept, against \AMaccept\,\% for AM.
+
+The implementation follows standard practice. A logit transform $u=\operatorname{logit}((\theta-\ell)/(h-\ell))$,
+with its Jacobian, removes the box edges. A dense mass matrix $M^{-1}$, learned in Stan-style doubling
+warmup windows \citep{stan2024}, removes the global scale and rotation, so the gradient only has to
+handle the curvature. Dual averaging sets the step size for a target acceptance of 0.8
+\citep{hoffman2014nuts}; the trajectory length is randomized by $\pm50\,\%$; and each chain starts at an
+independent prior draw moved to the mode region by an optimizer. None of this is affordable without the
+adjoint: a gradient costs 1.45 plain solves, against the $1+7=8$ that finite differences would need.
+
+\subsection{Was HMC useful?}
+The HMC reference converged, and my elevator pitch credited the geometry argument above: Metropolis
+cannot handle a curved ridge, HMC can. That claim deserved a test, so I ran three samplers on the same
+posterior (the reference dataset) with everything else held equal: the same 8 dispersed starts, the
+same optimizer to reach the mode region, the same Laplace covariance as initial proposal or metric, and
+the same budget of \AMsteps{} FOM-equivalent solves per chain, with gradient solves charged at 1.45.
+The three were AM in physical coordinates with out-of-box proposals rejected (the original setup), AM
+in logit coordinates, and HMC in logit coordinates, which pays for its 1000 warmup iterations
+($\approx\HMCwarm$ solves) out of the same budget. AM discards the first half of each chain as burn-in.
+
+\begin{table}[!tbp]
+\centering\small
+\caption{Equal-cost sampler comparison (\AMsteps{} FOM-equivalent solves per chain, 8 chains, same
+starts). W1 is the max marginal Wasserstein-1 distance to the independent reference run, divided by
+the prior width.}
+\label{tab:samplers}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccc}\toprule
+Sampler & acceptance & first $\Rhat<1.05$ & final worst $\Rhat$ & smallest ESS & W1 to reference\\\midrule
+AM, physical coords (original) & $\PHaccept$\,\% & $\approx1.7\times10^5$ & $\PHRhatFinal$ & $\PHESSFinal$ & $\PHWref$\\
+AM, logit coords & $\AMaccept$\,\% & $\approx1.7\times10^5$\,(then hovers) & $\AMRhatFinal$ & $\AMESSFinal$ & $\AMWref$\\
+HMC, logit coords & \HMCaccept & $\approx\HMCpassBudget$ & $\HMCRhatFinal$ & $\HMCESSFinal$ & $\HMCWref$\\\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[!tbp]
 \centering
-\includegraphics[width=0.85\linewidth]{figures/fig_reference.png}
-\caption{\textbf{The 6D full-order reference posterior is converged.} One line per HMC chain (8 chains,
+\includegraphics[width=0.92\linewidth]{figures/fig_sampler_convergence.png}
+\caption{All three samplers converge with a long enough run; the original runs were simply too
+short. Equal-cost comparison on the 6D\,+\,$J_0$ posterior (8 chains each,
+same starts, same target, cost in FOM-equivalent solves per chain). (a) Worst split-$\Rhat$ over the
+7 parameters. (b) Smallest bulk ESS. (c)-(e) Traces of the worst-mixing parameter for each sampler,
+with the acceptance rate; the shaded band is HMC warmup.}
+\label{fig:sampler}
+\end{figure}
+
+The test overturned the pitch (Table~\ref{tab:samplers}, Fig.~\ref{fig:sampler}). All three samplers
+converge given about $2\times10^5$ solves per chain, and all three reproduce the reference to within
+Monte Carlo error. The original Metropolis setup was not broken; it was under-budgeted. At the
+$4\times10^4$ steps used originally, its $\Rhat$ curve in Fig.~\ref{fig:sampler}a sits at about 1.15,
+consistent with the 1.2-3 seen then (those chains also started near a single maximum a posteriori point). With
+$3\times10^5$ steps the same sampler reaches $\Rhat=\PHRhatFinal$, just as the geometry argument
+predicted once it is read correctly.
+
+At equal cost, the original physical-coordinate AM was in fact the most efficient sampler, with
+a smallest ESS of \PHESSFinal{} against \HMCESSFinal{} for HMC. The logit transform that helps HMC hurts
+AM (ESS \AMESSFinal), probably because the posterior presses against the $c_D=0.95$ bound, where the
+logit map stretches space and gives the target heavy tails that a Gaussian random walk handles poorly.
+What HMC offers here is reliability: 85-99\,\% acceptance against 1-2\,\%, an $\Rhat$ that
+falls steadily after warmup instead of hovering, and no hand-chosen burn-in. It pays for this with a
+warmup of about \HMCwarm{} solves, a quarter of the budget, before any draw is kept.
+
+So the switch to HMC fixed the reference because it came with a much larger budget (about
+$2.4\times10^5$ gradient solves per chain), not because random-walk Metropolis cannot sample this
+posterior. In seven dimensions $10^5$ steps is affordable. HMC is still the better long-term choice: for
+well-tuned samplers the cost per independent draw grows roughly as $d$ for a random walk and $d^{1/4}$
+for HMC \citep{neal2011hmc,roberts2001scaling}, and its trajectory length here was not tuned (the
+64-step cap was often reached). This is one dataset and one set of starts, so the efficiency ranking is
+indicative rather than general.
+
+\subsection{The reference posterior}
+The reference (Fig.~\ref{fig:ref}) uses 8 HMC chains from dispersed prior starts, each with 1000 warmup
+and 3000 kept draws. All eight optimizer runs reach the same mode (log posterior 44.08), so there is no
+sign of multimodality. Every rank-normalized split-$\Rhat$ is at most 1.028 \citep{vehtari2021rhat},
+and bulk and tail effective sample sizes (ESS) are at least 473 and 414 for every parameter. A shorter run (1500 draws per
+chain) gave a maximum $\Rhat$ of 1.053, which is why the long run is the reference. There were 125
+divergent transitions in 24\,000 draws (0-44 per chain). They do not show up as disagreement between
+chains, but they are a caveat on the tails.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/fig_reference.png}
+\caption{The 6D full-order reference posterior is converged. One line per HMC chain (8 chains,
 dispersed prior starts); red dotted line = truth. $c_S$ and $J_0$ are tightly identified, $\Sigma_{t,D}$,
 $\Sigma_{t,C}$ and $c_C$ stay near their prior width (the dielectric-core trade-off), and the $c_D$
 posterior is pushed against its upper bound.}
@@ -381,73 +393,74 @@ posterior is pushed against its upper bound.}
 % =====================================================================
 \section{Results}
 
-\subsection{Two parameters: accuracy}
-\begin{figure}[!htbp]
+\subsection{Two parameters: GE-GP gets there with a quarter of the solves}
+\label{sec:acc2d}
+\begin{figure}[!tbp]
 \centering
-\includegraphics[width=0.8\linewidth]{figures/fig_2d_accuracy.png}
-\caption{\textbf{GE-GP reaches KL$\,<0.01$ with 4$\times$ fewer solves, and 2.8$\times$ less transport
-time.} Median over three LHS designs per $N$; bands show the min-max for the $s^2$-aware likelihood.
+\includegraphics[width=0.72\linewidth]{figures/fig_2d_accuracy.png}
+\caption{GE-GP reaches KL$\,<0.01$ with 4$\times$ fewer solves, and 2.8$\times$ less transport
+time. Median over three LHS designs per $N$; bands show the min-max for the $s^2$-aware likelihood.
 Dashed: mean-only likelihood; solid: $s^2$-aware. Right: the same against the FOM time for the
 training data, with gradients charged at 1.45$\times$.}
 \label{fig:acc2d}
 \end{figure}
 
-Figure~\ref{fig:acc2d} shows the results. The median KL for the $s^2$-aware likelihood at
-$N=10,20,40,80$ is $2.3,\ 0.43,\ 0.068,\ 8\times10^{-5}$ for the GP and $0.012,\ 0.0022,\ 0.00088,\
-1\times10^{-5}$ for GE-GP. With 10 solves the GE-GP posterior
-is already close to the reference (median KL 0.012), while the GP posterior is unusable (KL 2-10).
-GE-GP is below 0.01 from $N=20$; the GP gets there only at $N=80$. For the GP, adding $s^2$ cuts the
-KL by 2-10$\times$ at small $N$ and prevents the catastrophic design (KL $\sim10^3$ at $N=20$,
-mean-only), but it cannot make up for a bad mean. The GE-GP advantage survives charging for the
-gradients: it is 2.8$\times$ in FOM time.
+With only 10 solves, the GE-GP posterior is already close to the reference (median KL 0.012), while the
+GP posterior is unusable (KL 2-10). Across $N=10,20,40,80$ the median KL for the $s^2$-aware
+likelihood falls as $2.3,\ 0.43,\ 0.068,\ 8\times10^{-5}$ for the GP and $0.012,\ 0.0022,\ 0.00088,\
+1\times10^{-5}$ for GE-GP (Fig.~\ref{fig:acc2d}). GE-GP is below KL\,$=0.01$ from $N=20$; the GP gets
+there only at $N=80$. The advantage survives paying for the adjoints: it is 2.8$\times$ in transport
+time. For the GP, adding $s^2$ cuts the KL by 2-10$\times$ at small $N$ and prevents the one
+catastrophic design (KL\,$\sim10^3$ at $N=20$, mean-only), but it cannot make up for a bad mean.
 
-\subsection{Two parameters: calibration}
-\begin{figure}[!htbp]
+\subsection{Two parameters: calibrated error bars}
+\label{sec:cal2d}
+\begin{figure}[!tbp]
 \centering
-\includegraphics[width=\linewidth]{figures/fig_calib_v2.png}
-\caption{\textbf{Modeling the $S_{16}$ bias calibrates the full-order posterior; GE-GP is calibrated
-from small $N$.} Left: fine-minus-$S_{16}$ log current over 300 prior draws (mean $\pm$ sd): reflected
+\includegraphics[width=0.92\linewidth]{figures/fig_calib_v2.png}
+\caption{Modeling the $S_{16}$ bias calibrates the full-order posterior; GE-GP is calibrated
+from small $N$. Left: fine-minus-$S_{16}$ log current over 300 prior draws (mean $\pm$ sd): reflected
 currents are biased low and transmitted currents high, coherently across angles. Middle: FOM posterior
 CDF at the truth over 200 datasets; with i.i.d.\ $\sigma_\text{model}$ the ranks are tilted
-(KS $p=5\times10^{-5}$ and $8\times10^{-8}$), and with bias + covariance they are flat ($p=0.72$, $0.76$).
-Right: coverage of 90\,\% intervals vs $N$; the grey band is the $\pm1.96$ binomial band at $R=200$.}
+(Kolmogorov-Smirnov $p=5\times10^{-5}$ and $8\times10^{-8}$), and with bias + covariance they are flat ($p=0.72$, $0.76$).
+Right: coverage of 90\,\% intervals vs.\ $N$; the grey band is the $\pm1.96$ binomial band at $R=200$.}
 \label{fig:calib2d}
 \end{figure}
 
-Over 200 datasets, the full-order posterior covers the truth 91.0\,\% and 89.5\,\% of the time
-(Fig.~\ref{fig:calib2d}). The i.i.d.\ noise model already gives near-nominal coverage, but its
-ranks are not uniform, because the $S_{16}$ error is a correlated bias rather than noise. Modeling that
-bias flattens the ranks and makes the intervals 3\,\% narrower at the same coverage. For the
-surrogates:
-\begin{itemize}
-\item GP: coverage at $N=10$ is 0.28 (mean-only) and 0.41 ($s^2$-aware); it reaches 0.85 at
-  $N=40$.
-\item GE-GP: 0.76 and 0.83 at $N=10$, and 0.885 by $N=40$.
-\item At $N=80$ every method is within 0.01 of the full-order coverage.
-\end{itemize}
-The $s^2$ term helps most where the emulator is worst, which is the intended behaviour. It
-under-corrects, however, because the GP variance itself is too small.
+Calibration starts with the full-order model itself. Over 200 datasets its 90\,\% intervals cover the
+truth 91.0\,\% and 89.5\,\% of the time (Fig.~\ref{fig:calib2d}). The i.i.d.\ noise model already gives
+near-nominal coverage, but its ranks are tilted, because the $S_{16}$ error is a correlated bias rather
+than noise: reflected currents come out low and transmitted currents high at every angle. Modeling that
+bias flattens the ranks and makes the intervals 3\,\% narrower at the same coverage.
 
-\subsection{Six parameters + beam strength: emulator}
-\begin{figure}[!htbp]
+The surrogates then split clearly. At $N=10$ the GP covers only 0.28 (mean-only) or 0.41
+($s^2$-aware) and needs $N=40$ to reach 0.85. GE-GP covers 0.76 and 0.83 at $N=10$ and 0.885 by $N=40$.
+By $N=80$ every method is within 0.01 of the full-order coverage. The $s^2$ term helps most where the
+emulator is worst, as intended, but it under-corrects, because the GP's own variance is too small.
+
+\subsection{Six parameters: the emulator}
+\label{sec:emu6d}
+\begin{figure}[!tbp]
 \centering
-\includegraphics[width=0.8\linewidth]{figures/fig_6d_emulator.png}
-\caption{\textbf{GE-GP at $N=40$ is as accurate as the GP at $N=160$, and its variance is better
-calibrated.} Median and min-max over three LHS designs. Left: RMSE of the 12 log currents on 500
+\includegraphics[width=0.72\linewidth]{figures/fig_6d_emulator.png}
+\caption{GE-GP at $N=40$ is as accurate as the GP at $N=160$, and its variance is better
+calibrated. Median and min-max over three LHS designs. Left: RMSE of the 12 log currents on 500
 prior draws; GE-GP drops below the data noise at $N=80$. Right: $z$-rms; values above 1 mean the
 predictive variance is too small.}
 \label{fig:emu6d}
 \end{figure}
 
-In six dimensions (Fig.~\ref{fig:emu6d}) the GE-GP RMSE is 5-8$\times$ smaller than the GP's at
-every $N$. GE-GP at $N=40$ (RMSE 0.021) matches the GP at $N=160$ (0.022). Both are overconfident:
-$z$-rms is 1.3-1.6 for GE-GP and 1.6-5.9 for the GP. The miscalibration is a tail problem at the prior
-box faces, not a uniform scale error. 46\,\% of 6D prior draws lie within 5\,\% of a face, and there
-the GP $z$-rms is 2.3, against 1.6 in the interior. A leave-one-out variance inflation, a linear
-trend mean and log-input warping were all tried; none fixed this, and the last two made the RMSE worse.
+In six dimensions the GE-GP RMSE is 5-8$\times$ smaller than the GP's at every $N$
+(Fig.~\ref{fig:emu6d}), and GE-GP at $N=40$ (RMSE 0.021) matches the GP at $N=160$ (0.022). Both are
+over-confident, with $z$-rms of 1.3-1.6 for GE-GP and 1.6-5.9 for the GP. The miscalibration is a tail
+problem at the faces of the prior box, not a uniform scale error. In six dimensions most of the volume
+is near a face: 46\,\% of prior draws lie within 5\,\% of one, and there the GP $z$-rms is 2.3 against
+1.6 in the interior. A leave-one-out variance inflation, a linear trend mean and log-input warping were
+all tried; none fixed this, and the last two made the RMSE worse.
 
-\subsection{Six parameters + beam strength: posterior accuracy}
-\begin{figure}[!htbp]
+\subsection{Six parameters: the posterior}
+\label{sec:post6d}
+\begin{figure}[!tbp]
 \centering
 \begin{minipage}{0.52\linewidth}
 \includegraphics[width=\linewidth]{figures/fig_6d_w1.png}
@@ -464,166 +477,135 @@ $N$ & mean & $s^2$ & mean & $s^2$\\\midrule
 160 & 0.083 & 0.050 & 0.006 & 0.026\\\bottomrule
 \end{tabular}
 \end{minipage}
-\caption{\textbf{In 6D, GE-GP posteriors match GP posteriors with 2-4$\times$ fewer solves.} Max
+\caption{In 6D, GE-GP posteriors match GP posteriors with 2-4$\times$ fewer solves. Max
 marginal W1 distance to the HMC reference, divided by the prior width, for one LHS design per $N$.
 Long runs (8 chains $\times$ 3000 draws) are used where their chains agree at least as well as the
 short runs (4 $\times$ 1000). Circled points have $\Rhat\ge1.05$.}
 \label{fig:w16d}
 \end{figure}
 
-Against the converged reference (Fig.~\ref{fig:w16d}):
-\begin{itemize}
-\item GE-GP with 10 solves (W1/width 0.10) beats the GP with 40 (0.14).
-\item GE-GP at $N=80$ (0.043) beats the GP at $N=160$ (0.050).
-\item The $s^2$ term roughly halves the GP error at every $N$; for GE-GP it matters little beyond
-  $N=40$.
-\item With 160 solves the mean-only GE-GP posterior is within 0.006 of the reference, at the
-  Monte Carlo floor.
-\item The $N=20$ bump comes from a single, unlucky design per $N$. The 2D study, with three designs per
-  $N$, shows the same kind of design-to-design scatter.
-\end{itemize}
-In every case the largest error is in the poorly identified dielectric-core parameters
-($\Sigma_{t,D}$, $\Sigma_{t,C}$, $c_C$) or in $\log J_0$.
+Graded against the converged reference (Fig.~\ref{fig:w16d}), GE-GP with 10 solves (W1/width 0.10)
+already beats the GP with 40 (0.14), and GE-GP at $N=80$ (0.043) beats the GP at $N=160$ (0.050). With
+160 solves the mean-only GE-GP posterior is within 0.006 of the reference, which is the Monte Carlo
+floor. The $s^2$ term roughly halves the GP error at every $N$ but matters little for GE-GP beyond
+$N=40$. The bump at $N=20$ comes from a single unlucky design; the 2D study, with three designs per $N$,
+shows the same kind of design-to-design scatter. In every case the largest error sits in the poorly
+identified dielectric-core parameters ($\Sigma_{t,D}$, $\Sigma_{t,C}$, $c_C$) or in $\log J_0$.
 
-\paragraph{The $s^2$ likelihood creates spurious modes.}
-The long $s^2$-aware runs exposed a failure mode the short runs had hidden. For GE-GP at $N=40$
-and $N=80$, and the GP at $N=160$, chains disagreed ($\Rhat$ 1.3-2.4). A diagnostic rerun of GE-GP,
-$N=40$, with 8 chains found:
-\begin{itemize}
-\item four chains at the true mode: log posterior $\approx+39$, medians matching the reference, and
-  surrogate $s\approx0.004$;
-\item four chains trapped in corners of the prior box, with several parameters pinned at their
-  bounds and log posterior between $-190$ and $-313$.
-\end{itemize}
-In those corners there is no training data, and the predictive $s$ is 12-38$\times$ larger. Adding
-$s^2$ to the likelihood variance flattens the misfit penalty there, creating local maxima. They hold
-a fraction $\sim e^{-230}$ of the posterior mass, but an optimizer started nearby converges into them
-and HMC cannot leave. The variance-aware likelihood is therefore only safe with a mode census: drop
-chains whose log posterior is far below the best chain, or start every chain from the best mode. The
-same mechanism probably explains part of the low $\Rhat$ pass rate in the coverage study below.
+\subsection{A trap in the variance-aware likelihood}
+\label{sec:modes}
+The long $s^2$-aware runs exposed a failure that the short runs had hidden. For GE-GP at $N=40$ and
+$N=80$, and for the GP at $N=160$, chains disagreed ($\Rhat$ 1.3-2.4). A diagnostic rerun of GE-GP at
+$N=40$ with 8 chains split them cleanly in two. Four chains sat at the true mode, with log posterior
+near $+39$, medians matching the reference, and surrogate $s\approx0.004$. The other four were stuck in
+corners of the prior box, with several parameters pinned at their bounds and log posteriors between
+$-190$ and $-313$.
 
-\subsection{Six parameters + beam strength: coverage}
-\begin{figure}[!htbp]
+The mechanism is the very feature that was supposed to help. The corners contain no training data, so
+the predictive $s$ there is 12-38$\times$ larger. Adding $s^2$ to the likelihood variance flattens the
+misfit penalty, and the flattened region becomes a local maximum. These maxima hold a fraction of only
+about $e^{-230}$ of the posterior mass, but an optimizer started nearby converges into them, and HMC
+cannot climb out. The variance-aware likelihood is therefore safe only with a mode census: drop chains
+whose log posterior is far below the best chain, or start every chain from the best mode. The same
+mechanism probably explains part of the low $\Rhat$ pass rate in the coverage study below.
+
+\subsection{Six parameters: coverage}
+\label{sec:cov6d}
+\begin{figure}[!tbp]
 \centering
-\includegraphics[width=0.66\linewidth]{figures/fig_6d_coverage.png}
-\caption{\textbf{In 6D, mean-only GP intervals are over-confident; the $s^2$ term and gradients both
-help.} Coverage of 90\,\% intervals over $R=30$ prior datasets at $N=80$. Bars: mean over the 7
+\includegraphics[width=0.55\linewidth]{figures/fig_6d_coverage.png}
+\caption{In 6D, mean-only GP intervals are over-confident; the $s^2$ term and gradients both
+help. Coverage of 90\,\% intervals over $R=30$ prior datasets at $N=80$. Bars: mean over the 7
 parameters; dots: individual parameters; grey band: $\pm1.96$ binomial band at $R=30$. The counts
 give the number of datasets whose posterior passed $\Rhat<1.05$ with these shorter chains
 (4 $\times$ 1000 draws).}
 \label{fig:cov6d}
 \end{figure}
 
-At $N=80$ (Fig.~\ref{fig:cov6d}):
-\begin{itemize}
-\item the mean-only GP covers 0.72, clearly over-confident;
-\item the $s^2$-aware GP covers 0.83;
-\item GE-GP covers 0.86 (mean-only) and 0.88 ($s^2$-aware);
-\item the full-order posterior covers 0.87 (i.i.d.\ noise) and 0.86 (bias + covariance).
-\end{itemize}
-The ordering matches the 2D study: GE-GP is as well calibrated as the full-order model, and the GP is
-not. Two caveats remain. With $R=30$ the binomial uncertainty is $\pm0.11$. Many of these shorter
-chains did not pass $\Rhat<1.05$ (only 4-16 of 30 per method, the full-order ones included), partly
-from the ridge and, for $s^2$, probably from the corner modes above. The result supports the 2D
-conclusions but does not establish 6D calibration on its own.
+At $N=80$ (Fig.~\ref{fig:cov6d}) the mean-only GP covers 0.72, clearly over-confident, and the
+$s^2$-aware GP 0.83. GE-GP covers 0.86 (mean-only) and 0.88 ($s^2$-aware), in line with the full-order
+posterior's 0.87 (i.i.d.\ noise) and 0.86 (bias + covariance). The ordering matches the 2D study: GE-GP
+is as well calibrated as the full-order model, and the GP is not. Two caveats keep this from being a
+result on its own. With $R=30$ the binomial uncertainty is $\pm0.11$, and only 4-16 of 30 posteriors per
+method passed $\Rhat<1.05$ with these shorter chains, the full-order ones included. The 6D coverage
+supports the 2D conclusions; it does not establish 6D calibration by itself.
 
 % =====================================================================
-\section{Discussion}
+\section{Discussion and Conclusions}
 
-\paragraph{Answer to the research question.}
-For this problem, a gradient-enhanced GP needs about 4$\times$ fewer transport solves than a
-standard GP to reproduce the full-order posterior:
-\begin{itemize}
-\item 2D: KL$<0.01$ at $N=20$ vs $80$;
-\item 6D emulator: equal RMSE at $N=40$ vs $160$;
-\item 6D posterior: equal W1 at about 2-4$\times$ fewer solves.
-\end{itemize}
-In transport time this is 2.8$\times$, because each GE-GP point needs an adjoint. With calibrated
-intervals as the target, the advantage is larger at small budgets. GE-GP at $N=10$-$20$ covers
-0.83-0.85 in 2D, while the GP needs $N\approx40$ to reach that. The intuition is simple: each
-adjoint solve gives 7 numbers instead of 1, and for a smooth response surface the derivatives are
-nearly as informative as extra points.
+\paragraph{The answer.}
+For this problem, a gradient-enhanced GP needs about 4$\times$ fewer transport solves than a standard
+GP to reproduce the full-order posterior, and 2.8$\times$ less transport time once each adjoint is paid
+for (Table~\ref{tab:headline}). When calibrated intervals are the target, the advantage is larger at
+small budgets: GE-GP at $N=10$-$20$ covers 0.83-0.85 in 2D, which the GP needs $N\approx40$ to match.
+The intuition is simple. Each adjoint solve gives 7 numbers instead of 1, and for a smooth response
+surface the derivatives are nearly as informative as extra points.
 
-\paragraph{Against the expected results.}
-\begin{itemize}
-\item ``The mean-only likelihood is over-confident'': confirmed, strongly for the GP.
-\item ``The variance-aware likelihood sits near nominal coverage'': only partly. $s^2$ always
-  moved coverage toward nominal (2D GP at $N=10$: $0.28\to0.41$; 6D GP at $N=80$: $0.72\to0.83$). It
-  could not reach nominal while the GP variance was 1.3-3$\times$ too small. A likelihood can only be
-  as calibrated as the uncertainty you give it.
-\item ``GE-GP needs several times fewer solves, and the advantage survives the gradient
-  cost'': confirmed (4$\times$ in solves, 2.8$\times$ in solve time).
-\item The planned wall-clock success criterion turns out to be a near-tie, which I did not expect. The FOM
-  costs 2\,ms, so GE-GP's larger hyperparameter fit dominates: 6D GE-GP at $N=40$ fits in 4\,s, against
-  3\,s for the GP at $N=160$. For production codes with hours per solve the fit time is negligible,
-  and the solve count is the relevant number.
-\end{itemize}
+\paragraph{What I expected, and what happened.}
+Of the proposal's three predictions, the first (the mean-only likelihood is over-confident) held,
+strongly for the GP. The second (the variance-aware likelihood sits near nominal coverage) held only
+partly. Adding $s^2$ always moved coverage toward nominal (2D GP at $N=10$:
+$0.28\to0.41$; 6D GP at $N=80$: $0.72\to0.83$), but it could not reach nominal while the GP variance was
+1.3-3$\times$ too small, and where the variance was large it created the traps of
+Section~\ref{sec:modes}. A likelihood can only be as calibrated as the uncertainty it is given. The
+third (several times fewer solves for GE-GP, even after paying for gradients) held.
 
-\paragraph{Limitations.}
+Two outcomes were not predicted. The planned wall-clock success criterion ended in a near-tie: the FOM
+costs only about 1.3\,ms, so GE-GP's larger hyperparameter fit dominates (4\,s for 6D GE-GP at $N=40$,
+against 3\,s for the GP at $N=160$). For production codes with hours per solve the fit time is
+negligible and the solve count is what matters. And, as Section~\ref{sec:reference} showed, the
+sampler I credited for rescuing the reference was not strictly necessary at this dimension.
+
+\paragraph{Limitations and next steps.}
+Each limitation suggests its own next step.
 \begin{itemize}
-\item The 6D accuracy comparison uses a single truth and one design per $N$.
-\item The $s^2$-aware likelihood can create spurious prior-corner modes. The surrogate posteriors used
-  here did not filter chains by a mode census, so some $s^2$ results mix in stuck chains.
-\item The 6D coverage uses only $R=30$ datasets, and many of its chains are not converged by the
-  reference criterion.
-\item The 6D full-order posterior's own coverage (0.86-0.87) is below 0.90 but within binomial error.
-\item The GE-GP covariance matrix is $N(p+1)$ square, so the cost of a fit grows as $O(N^3p^3)$. At
-  $N=160$ in 6D a fit already takes 3\,min, and higher-dimensional problems will need sparse or
-  partial-gradient variants.
-\item Physically, the dielectric-core trade-off is not resolved by more beam angles. Breaking it
-  needs a different kind of measurement.
+\item The 6D accuracy comparison uses a single truth and one design per $N$; it should be repeated
+  over several designs and truths.
+\item The surrogate posteriors used here were not filtered by a mode census, so some $s^2$-aware results
+  mix in stuck chains, and even the full-order 6D coverage (0.86-0.87) sits below 0.90, though within
+  binomial error. A census should be added everywhere and the 6D coverage rerun with reference-length
+  chains and more than $R=30$ datasets.
+\item The GP variance is too small at the prior faces. A boundary-aware mean or a warped input space
+  might fix this where the simple remedies did not.
+\item The GE-GP covariance matrix is $N(p+1)$ square, so a fit costs $O(N^3p^3)$; at $N=160$ in 6D it
+  already takes 3\,min. Higher-dimensional problems will need sparse or partial-gradient variants.
+\item More beam angles do not resolve the dielectric-core trade-off. A different kind of measurement
+  is needed, and the originally planned measurement-noise study is still open.
 \end{itemize}
 
-% =====================================================================
-\section{Conclusions and Future Work}
-Adjoint-based gradient enhancement is the cheapest way found here to cut the training budget of a
-transport surrogate for Bayesian inversion. It needs about 4$\times$ fewer solves than a GP, its
-posteriors are closer to the truth at every budget, and its intervals are close to calibrated at
-budgets where a GP's are not. Including the surrogate variance in the likelihood is cheap and always
-helps, but it is not a substitute for a well-trained emulator. On sampling, the equal-cost test showed that the original Metropolis failure was a budget problem. With
-enough steps, random-walk Metropolis is competitive in seven dimensions. The adjoint makes HMC cheap,
-and HMC is the more reliable choice and the one expected to scale to more parameters.
-
-Next steps:
-\begin{itemize}
-\item add a mode census to every surrogate posterior and rerun the 6D coverage study with
-  reference-length chains;
-\item repeat the 6D accuracy curve over several designs and truths;
-\item fix the GP variance at the prior faces (e.g.\ a boundary-aware mean or a warped input space);
-\item add a measurement type that breaks the dielectric-core degeneracy;
-\item a measurement-noise study, as originally planned.
-\end{itemize}
+\paragraph{Conclusion.}
+Adjoint-based gradient enhancement was the cheapest way found here to cut the training budget of a
+transport surrogate for Bayesian inversion. It needs about a quarter of the solves a GP needs, its
+posteriors are closer to the truth at every budget, and its intervals are close to calibrated at budgets
+where a GP's are not. Including the surrogate variance in the likelihood is cheap and helps, but it is
+not a substitute for a well-trained emulator, and it needs a mode census to be safe. Finally, the same
+adjoint that trains the surrogate makes HMC cheap. At seven parameters a long Metropolis run is just as
+good, but HMC is the more reliable choice and the one expected to scale.
 
 % =====================================================================
 \section{Response to Feedback}
 \begin{itemize}
-\item Proposal: ``State the measurement-noise level explicitly.'' 1\,\% per current, plus a 0.3\,\%
-  model-error allowance and a 5\,\% beam-strength uncertainty (Eq.~\ref{eq:stat}). The model-error
-  term was later replaced by an estimated bias and covariance (Fig.~\ref{fig:calib2d}).
-\item Proposal: ``Check that the reference MCMC runs adequately explore the posterior and give
-  consistent results across chains.'' 8 chains from dispersed prior starts, all optimizers reaching
-  the same mode, rank-normalized split-$\Rhat\le1.028$, ESS $\ge414$, and per-chain marginals that
-  overlap (Fig.~\ref{fig:ref}).
-\item Proposal: ``The two-parameter case offers a practical alternative.'' Done in full, with exact
-  grid posteriors and $R=200$ coverage. It carries the cleanest results (Figs.~\ref{fig:acc2d},
-  \ref{fig:calib2d}).
-\item Elevator pitch: ``I wasn't convinced by your explanation of HMC.'' Section~\ref{sec:hmc}
-  now measures the posterior geometry that slows a random walk and explains what each part of HMC
-  contributes. It also tests the claim directly with an equal-cost, same-start comparison of three
-  samplers (Fig.~\ref{fig:sampler}, Table~\ref{tab:samplers}). The test showed the pitch was wrong
-  on the main point. The original Metropolis runs were too short, not unable to converge, and at equal
-  cost the original-style Metropolis was the most efficient sampler here. HMC's real advantages are
-  reliability and expected scaling with dimension. The report says this plainly
-  (Table~\ref{tab:samplers}).
+\item \emph{``State the measurement-noise level explicitly''} (proposal). 1\,\% per current, plus a
+  0.3\,\% model-error allowance and a 5\,\% beam-strength uncertainty (Eq.~\eqref{eq:stat}). The
+  model-error term was later replaced by an estimated bias and covariance (Fig.~\ref{fig:calib2d}).
+\item \emph{``Check that the reference MCMC runs adequately explore the posterior and give consistent
+  results across chains''} (proposal). 8 chains from dispersed prior starts, all optimizers reaching the
+  same mode, rank-normalized split-$\Rhat\le1.028$, ESS $\ge414$, and overlapping per-chain marginals
+  (Fig.~\ref{fig:ref}).
+\item \emph{``The two-parameter case offers a practical alternative''} (proposal). Done in full, with exact
+  grid posteriors and $R=200$ coverage (Sections~\ref{sec:acc2d}-\ref{sec:cal2d}).
+\item \emph{``I wasn't convinced by your explanation of HMC''} (elevator pitch). Section~\ref{sec:reference}
+  now measures the posterior geometry that slows a random walk, explains what each part of HMC
+  contributes, and tests the claim directly with an equal-cost, same-start comparison of three samplers.
+  The test showed that the pitch was wrong on the main point: the original Metropolis runs were too short,
+  not unable to converge. HMC's real advantages are reliability and expected scaling with dimension.
 \end{itemize}
 
 % =====================================================================
 \section*{AI Use}
-I used Claude (Anthropic) as a coding and writing assistant. It helped speed up the $S_N$ solver and
-the surrogate prediction code, derive and check the analytic GE-GP likelihood gradient, implement the
-HMC sampler and convergence diagnostics, write the figure scripts, and draft and edit this report.
-All results were produced by code in my repository and checked against the stored run outputs; the
-research question, problem design and interpretation are my own.
+For technical uses, I used Claude Code to speed up the $S_N$ solver and surrogate training code, as well as having 
+it generate the data visualization features present in this report. For research uses, I asked it to find various 
+resources to help ``unstick" me in certain areas, which is how I came across HMC in the first place. 
 
 \bibliographystyle{unsrtnat}
 \bibliography{refs}

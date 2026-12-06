@@ -2,77 +2,83 @@
 \providecommand\hyper@newdestlabel[2]{}
 \providecommand\HyField@AuxAddToFields[1]{}
 \providecommand\HyField@AuxAddToCoFields[2]{}
-\@writefile{toc}{\contentsline {section}{\numberline {1}Summary}{1}{section.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Research question.}{1}{section*.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Why it matters.}{1}{section*.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Answer.}{1}{section*.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
 \citation{lewis1984}
-\@writefile{toc}{\contentsline {section}{\numberline {2}Problem Formulation}{2}{section.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces GE-GP needs about 4$\times $ fewer transport solves than a GP on every accuracy measure and is better calibrated at small budgets. Each GE-GP solve includes an adjoint, which costs 1.45 plain solves.}}{2}{table.caption.1}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{tab:headline}{{1}{2}{GE-GP needs about 4$\times $ fewer transport solves than a GP on every accuracy measure and is better calibrated at small budgets. Each GE-GP solve includes an adjoint, which costs 1.45 plain solves}{table.caption.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Shielded slab: shield (S), dielectric (D), core (C). Unknowns: $(\Sigma _t,c)$ of each material and the beam strength $J_0$. Data: $J_L$ and $J_R$ at six beam angles.}}{2}{figure.caption.2}\protected@file@percent }
+\newlabel{fig:geom}{{1}{2}{Shielded slab: shield (S), dielectric (D), core (C). Unknowns: $(\St ,c)$ of each material and the beam strength $J_0$. Data: $J_L$ and $J_R$ at six beam angles}{figure.caption.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2}The Inverse Problem}{2}{section.2}\protected@file@percent }
+\newlabel{sec:problem}{{2}{2}{The Inverse Problem}{section.2}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Forward model}{2}{subsection.2.1}\protected@file@percent }
 \newlabel{eq:transport}{{1}{2}{Forward model}{equation.2.1}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Shielded slab: shield (S), dielectric (D), core (C). Unknowns: $(\Sigma _t,c)$ of each material and the beam strength $J_0$. Data: $J_L$ and $J_R$ at six beam angles.}}{2}{figure.caption.4}\protected@file@percent }
-\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
-\newlabel{fig:geom}{{1}{2}{Shielded slab: shield (S), dielectric (D), core (C). Unknowns: $(\St ,c)$ of each material and the beam strength $J_0$. Data: $J_L$ and $J_R$ at six beam angles}{figure.caption.4}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces \textbf  {The beam angle is the experimental design variable.} Left: exiting currents at the truth. Middle and right: log-sensitivities $\partial \log J/\partial \log \theta _j$ (from the adjoint) change with angle differently for each parameter, which is what lets the angle sweep separate them. The reflected current is nearly blind to the core.}}{2}{figure.caption.5}\protected@file@percent }
-\newlabel{fig:sens}{{2}{2}{\textbf {The beam angle is the experimental design variable.} Left: exiting currents at the truth. Middle and right: log-sensitivities $\partial \log J/\partial \log \theta _j$ (from the adjoint) change with angle differently for each parameter, which is what lets the angle sweep separate them. The reflected current is nearly blind to the core}{figure.caption.5}{}}
 \citation{rasmussen2006gp}
 \citation{solak2003derivative,laurent2019ge}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Uncertain inputs, noise and statistical model}{3}{subsection.2.2}\protected@file@percent }
-\newlabel{eq:stat}{{3}{3}{Uncertain inputs, noise and statistical model}{equation.2.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Identifiability}{3}{subsection.2.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Left: exiting currents at the truth. Middle and right: log-sensitivities $\partial \log J/\partial \log \theta _j$ (from the adjoint) change with angle differently for each parameter, which is what lets the angle sweep separate them. The reflected current is nearly blind to the core.}}{3}{figure.caption.3}\protected@file@percent }
+\newlabel{fig:sens}{{2}{3}{Left: exiting currents at the truth. Middle and right: log-sensitivities $\partial \log J/\partial \log \theta _j$ (from the adjoint) change with angle differently for each parameter, which is what lets the angle sweep separate them. The reflected current is nearly blind to the core}{figure.caption.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Unknowns, noise and statistical model}{3}{subsection.2.2}\protected@file@percent }
+\newlabel{eq:stat}{{3}{3}{Unknowns, noise and statistical model}{equation.2.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}What the data can and cannot see}{3}{subsection.2.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {3}Methods}{3}{section.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Adjoint gradients}{3}{subsection.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Surrogates}{3}{subsection.3.2}\protected@file@percent }
 \citation{kennedy2001calibration}
 \citation{talts2018sbc}
 \citation{haario2001am}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Surrogates}{4}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Likelihoods}{4}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}How the surrogates are graded}{4}{subsection.3.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Verification}{4}{subsection.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}A Reference Worth Grading Against}{4}{section.4}\protected@file@percent }
+\newlabel{sec:reference}{{4}{4}{A Reference Worth Grading Against}{section.4}{}}
 \citation{roberts2001scaling}
 \citation{neal2011hmc,betancourt2017intro}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Likelihoods}{4}{subsection.3.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Evaluation}{4}{subsection.3.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Sampling the posterior}{4}{subsection.3.5}\protected@file@percent }
-\newlabel{sec:hmc}{{3.5}{4}{Sampling the posterior}{subsection.3.5}{}}
-\@writefile{toc}{\contentsline {paragraph}{The problem.}{4}{section*.6}\protected@file@percent }
 \citation{stan2024}
 \citation{hoffman2014nuts}
-\@writefile{toc}{\contentsline {paragraph}{What HMC does differently.}{5}{section*.7}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Head-to-head comparison.}{5}{section*.8}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Equal-cost sampler comparison ($348\,k$ FOM-equivalent solves per chain, 8 chains, same starts). W1 is the max marginal Wasserstein-1 distance to the independent reference run, divided by the prior width.}}{5}{table.caption.9}\protected@file@percent }
-\newlabel{tab:samplers}{{1}{5}{Equal-cost sampler comparison ($\AMsteps $ FOM-equivalent solves per chain, 8 chains, same starts). W1 is the max marginal Wasserstein-1 distance to the independent reference run, divided by the prior width}{table.caption.9}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Verification checks (run by \texttt  {sn\_solver.py}, \texttt  {slab\_experiment.py} and the surrogate tests).}}{5}{table.caption.4}\protected@file@percent }
+\newlabel{tab:verif}{{2}{5}{Verification checks (run by \texttt {sn\_solver.py}, \texttt {slab\_experiment.py} and the surrogate tests)}{table.caption.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Why a random walk struggles here}{5}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}What Hamiltonian Monte Carlo changes}{5}{subsection.4.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Equal-cost sampler comparison (348\,k{} FOM-equivalent solves per chain, 8 chains, same starts). W1 is the max marginal Wasserstein-1 distance to the independent reference run, divided by the prior width.}}{6}{table.caption.5}\protected@file@percent }
+\newlabel{tab:samplers}{{3}{6}{Equal-cost sampler comparison (\AMsteps {} FOM-equivalent solves per chain, 8 chains, same starts). W1 is the max marginal Wasserstein-1 distance to the independent reference run, divided by the prior width}{table.caption.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces All three samplers converge with a long enough run; the original runs were simply too short. Equal-cost comparison on the 6D\,+\,$J_0$ posterior (8 chains each, same starts, same target, cost in FOM-equivalent solves per chain). (a) Worst split-$\setbox \z@ \hbox {\mathsurround \z@ $\textstyle R$}\mathaccent "0362{R}$ over the 7 parameters. (b) Smallest bulk ESS. (c)-(e) Traces of the worst-mixing parameter for each sampler, with the acceptance rate; the shaded band is HMC warmup.}}{6}{figure.caption.6}\protected@file@percent }
+\newlabel{fig:sampler}{{3}{6}{All three samplers converge with a long enough run; the original runs were simply too short. Equal-cost comparison on the 6D\,+\,$J_0$ posterior (8 chains each, same starts, same target, cost in FOM-equivalent solves per chain). (a) Worst split-$\Rhat $ over the 7 parameters. (b) Smallest bulk ESS. (c)-(e) Traces of the worst-mixing parameter for each sampler, with the acceptance rate; the shaded band is HMC warmup}{figure.caption.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Was HMC useful?}{6}{subsection.4.3}\protected@file@percent }
 \citation{neal2011hmc,roberts2001scaling}
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces \textbf  {All three samplers converge with a long enough run; the original runs were simply too short.} Equal-cost comparison on the 6D + $J_0$ posterior (8 chains each, same starts, same target, cost in FOM-equivalent solves per chain). (a) Worst split-$\setbox \z@ \hbox {\mathsurround \z@ $\textstyle R$}\mathaccent "0362{R}$ over the 7 parameters. (b) Smallest bulk ESS. (c-e) Traces of the worst-mixing parameter for each sampler, with the acceptance rate; the shaded band is HMC warmup.}}{6}{figure.caption.10}\protected@file@percent }
-\newlabel{fig:sampler}{{3}{6}{\textbf {All three samplers converge with a long enough run; the original runs were simply too short.} Equal-cost comparison on the 6D + $J_0$ posterior (8 chains each, same starts, same target, cost in FOM-equivalent solves per chain). (a) Worst split-$\Rhat $ over the 7 parameters. (b) Smallest bulk ESS. (c-e) Traces of the worst-mixing parameter for each sampler, with the acceptance rate; the shaded band is HMC warmup}{figure.caption.10}{}}
 \citation{vehtari2021rhat}
-\@writefile{toc}{\contentsline {section}{\numberline {4}Verification}{7}{section.4}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Verification checks (run by \texttt  {sn\_solver.py}, \texttt  {slab\_experiment.py} and the surrogate tests).}}{7}{table.caption.11}\protected@file@percent }
-\newlabel{tab:verif}{{2}{7}{Verification checks (run by \texttt {sn\_solver.py}, \texttt {slab\_experiment.py} and the surrogate tests)}{table.caption.11}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces \textbf  {The 6D full-order reference posterior is converged.} One line per HMC chain (8 chains, dispersed prior starts); red dotted line = truth. $c_S$ and $J_0$ are tightly identified, $\Sigma _{t,D}$, $\Sigma _{t,C}$ and $c_C$ stay near their prior width (the dielectric-core trade-off), and the $c_D$ posterior is pushed against its upper bound.}}{7}{figure.caption.12}\protected@file@percent }
-\newlabel{fig:ref}{{4}{7}{\textbf {The 6D full-order reference posterior is converged.} One line per HMC chain (8 chains, dispersed prior starts); red dotted line = truth. $c_S$ and $J_0$ are tightly identified, $\Sigma _{t,D}$, $\Sigma _{t,C}$ and $c_C$ stay near their prior width (the dielectric-core trade-off), and the $c_D$ posterior is pushed against its upper bound}{figure.caption.12}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {5}Results}{7}{section.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Two parameters: accuracy}{7}{subsection.5.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces \textbf  {GE-GP reaches KL$\,<0.01$ with 4$\times $ fewer solves, and 2.8$\times $ less transport time.} Median over three LHS designs per $N$; bands show the min-max for the $s^2$-aware likelihood. Dashed: mean-only likelihood; solid: $s^2$-aware. Right: the same against the FOM time for the training data, with gradients charged at 1.45$\times $.}}{8}{figure.caption.13}\protected@file@percent }
-\newlabel{fig:acc2d}{{5}{8}{\textbf {GE-GP reaches KL$\,<0.01$ with 4$\times $ fewer solves, and 2.8$\times $ less transport time.} Median over three LHS designs per $N$; bands show the min-max for the $s^2$-aware likelihood. Dashed: mean-only likelihood; solid: $s^2$-aware. Right: the same against the FOM time for the training data, with gradients charged at 1.45$\times $}{figure.caption.13}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Two parameters: calibration}{8}{subsection.5.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces \textbf  {Modeling the $S_{16}$ bias calibrates the full-order posterior; GE-GP is calibrated from small $N$.} Left: fine-minus-$S_{16}$ log current over 300 prior draws (mean $\pm $ sd): reflected currents are biased low and transmitted currents high, coherently across angles. Middle: FOM posterior CDF at the truth over 200 datasets; with i.i.d.\ $\sigma _\text  {model}$ the ranks are tilted (KS $p=5\times 10^{-5}$ and $8\times 10^{-8}$), and with bias + covariance they are flat ($p=0.72$, $0.76$). Right: coverage of 90\,\% intervals vs $N$; the grey band is the $\pm 1.96$ binomial band at $R=200$.}}{8}{figure.caption.14}\protected@file@percent }
-\newlabel{fig:calib2d}{{6}{8}{\textbf {Modeling the $S_{16}$ bias calibrates the full-order posterior; GE-GP is calibrated from small $N$.} Left: fine-minus-$S_{16}$ log current over 300 prior draws (mean $\pm $ sd): reflected currents are biased low and transmitted currents high, coherently across angles. Middle: FOM posterior CDF at the truth over 200 datasets; with i.i.d.\ $\sigma _\text {model}$ the ranks are tilted (KS $p=5\times 10^{-5}$ and $8\times 10^{-8}$), and with bias + covariance they are flat ($p=0.72$, $0.76$). Right: coverage of 90\,\% intervals vs $N$; the grey band is the $\pm 1.96$ binomial band at $R=200$}{figure.caption.14}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Six parameters + beam strength: emulator}{9}{subsection.5.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces \textbf  {GE-GP at $N=40$ is as accurate as the GP at $N=160$, and its variance is better calibrated.} Median and min-max over three LHS designs. Left: RMSE of the 12 log currents on 500 prior draws; GE-GP drops below the data noise at $N=80$. Right: $z$-rms; values above 1 mean the predictive variance is too small.}}{9}{figure.caption.15}\protected@file@percent }
-\newlabel{fig:emu6d}{{7}{9}{\textbf {GE-GP at $N=40$ is as accurate as the GP at $N=160$, and its variance is better calibrated.} Median and min-max over three LHS designs. Left: RMSE of the 12 log currents on 500 prior draws; GE-GP drops below the data noise at $N=80$. Right: $z$-rms; values above 1 mean the predictive variance is too small}{figure.caption.15}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Six parameters + beam strength: posterior accuracy}{9}{subsection.5.4}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces \textbf  {In 6D, GE-GP posteriors match GP posteriors with 2-4$\times $ fewer solves.} Max marginal W1 distance to the HMC reference, divided by the prior width, for one LHS design per $N$. Long runs (8 chains $\times $ 3000 draws) are used where their chains agree at least as well as the short runs (4 $\times $ 1000). Circled points have $\setbox \z@ \hbox {\mathsurround \z@ $\textstyle R$}\mathaccent "0362{R}\ge 1.05$.}}{9}{figure.caption.16}\protected@file@percent }
-\newlabel{fig:w16d}{{8}{9}{\textbf {In 6D, GE-GP posteriors match GP posteriors with 2-4$\times $ fewer solves.} Max marginal W1 distance to the HMC reference, divided by the prior width, for one LHS design per $N$. Long runs (8 chains $\times $ 3000 draws) are used where their chains agree at least as well as the short runs (4 $\times $ 1000). Circled points have $\Rhat \ge 1.05$}{figure.caption.16}{}}
-\@writefile{toc}{\contentsline {paragraph}{The $s^2$ likelihood creates spurious modes.}{10}{section*.17}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.5}Six parameters + beam strength: coverage}{10}{subsection.5.5}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces \textbf  {In 6D, mean-only GP intervals are over-confident; the $s^2$ term and gradients both help.} Coverage of 90\,\% intervals over $R=30$ prior datasets at $N=80$. Bars: mean over the 7 parameters; dots: individual parameters; grey band: $\pm 1.96$ binomial band at $R=30$. The counts give the number of datasets whose posterior passed $\setbox \z@ \hbox {\mathsurround \z@ $\textstyle R$}\mathaccent "0362{R}<1.05$ with these shorter chains (4 $\times $ 1000 draws).}}{10}{figure.caption.18}\protected@file@percent }
-\newlabel{fig:cov6d}{{9}{10}{\textbf {In 6D, mean-only GP intervals are over-confident; the $s^2$ term and gradients both help.} Coverage of 90\,\% intervals over $R=30$ prior datasets at $N=80$. Bars: mean over the 7 parameters; dots: individual parameters; grey band: $\pm 1.96$ binomial band at $R=30$. The counts give the number of datasets whose posterior passed $\Rhat <1.05$ with these shorter chains (4 $\times $ 1000 draws)}{figure.caption.18}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {6}Discussion}{11}{section.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Answer to the research question.}{11}{section*.19}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Against the expected results.}{11}{section*.20}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Limitations.}{11}{section*.21}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces The 6D full-order reference posterior is converged. One line per HMC chain (8 chains, dispersed prior starts); red dotted line = truth. $c_S$ and $J_0$ are tightly identified, $\Sigma _{t,D}$, $\Sigma _{t,C}$ and $c_C$ stay near their prior width (the dielectric-core trade-off), and the $c_D$ posterior is pushed against its upper bound.}}{7}{figure.caption.7}\protected@file@percent }
+\newlabel{fig:ref}{{4}{7}{The 6D full-order reference posterior is converged. One line per HMC chain (8 chains, dispersed prior starts); red dotted line = truth. $c_S$ and $J_0$ are tightly identified, $\Sigma _{t,D}$, $\Sigma _{t,C}$ and $c_C$ stay near their prior width (the dielectric-core trade-off), and the $c_D$ posterior is pushed against its upper bound}{figure.caption.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}The reference posterior}{7}{subsection.4.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces GE-GP reaches KL$\,<0.01$ with 4$\times $ fewer solves, and 2.8$\times $ less transport time. Median over three LHS designs per $N$; bands show the min-max for the $s^2$-aware likelihood. Dashed: mean-only likelihood; solid: $s^2$-aware. Right: the same against the FOM time for the training data, with gradients charged at 1.45$\times $.}}{8}{figure.caption.8}\protected@file@percent }
+\newlabel{fig:acc2d}{{5}{8}{GE-GP reaches KL$\,<0.01$ with 4$\times $ fewer solves, and 2.8$\times $ less transport time. Median over three LHS designs per $N$; bands show the min-max for the $s^2$-aware likelihood. Dashed: mean-only likelihood; solid: $s^2$-aware. Right: the same against the FOM time for the training data, with gradients charged at 1.45$\times $}{figure.caption.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Modeling the $S_{16}$ bias calibrates the full-order posterior; GE-GP is calibrated from small $N$. Left: fine-minus-$S_{16}$ log current over 300 prior draws (mean $\pm $ sd): reflected currents are biased low and transmitted currents high, coherently across angles. Middle: FOM posterior CDF at the truth over 200 datasets; with i.i.d.\ $\sigma _\text  {model}$ the ranks are tilted (Kolmogorov-Smirnov $p=5\times 10^{-5}$ and $8\times 10^{-8}$), and with bias + covariance they are flat ($p=0.72$, $0.76$). Right: coverage of 90\,\% intervals vs.\ $N$; the grey band is the $\pm 1.96$ binomial band at $R=200$.}}{8}{figure.caption.9}\protected@file@percent }
+\newlabel{fig:calib2d}{{6}{8}{Modeling the $S_{16}$ bias calibrates the full-order posterior; GE-GP is calibrated from small $N$. Left: fine-minus-$S_{16}$ log current over 300 prior draws (mean $\pm $ sd): reflected currents are biased low and transmitted currents high, coherently across angles. Middle: FOM posterior CDF at the truth over 200 datasets; with i.i.d.\ $\sigma _\text {model}$ the ranks are tilted (Kolmogorov-Smirnov $p=5\times 10^{-5}$ and $8\times 10^{-8}$), and with bias + covariance they are flat ($p=0.72$, $0.76$). Right: coverage of 90\,\% intervals vs.\ $N$; the grey band is the $\pm 1.96$ binomial band at $R=200$}{figure.caption.9}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Results}{8}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Two parameters: GE-GP gets there with a quarter of the solves}{8}{subsection.5.1}\protected@file@percent }
+\newlabel{sec:acc2d}{{5.1}{8}{Two parameters: GE-GP gets there with a quarter of the solves}{subsection.5.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Two parameters: calibrated error bars}{8}{subsection.5.2}\protected@file@percent }
+\newlabel{sec:cal2d}{{5.2}{8}{Two parameters: calibrated error bars}{subsection.5.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces GE-GP at $N=40$ is as accurate as the GP at $N=160$, and its variance is better calibrated. Median and min-max over three LHS designs. Left: RMSE of the 12 log currents on 500 prior draws; GE-GP drops below the data noise at $N=80$. Right: $z$-rms; values above 1 mean the predictive variance is too small.}}{9}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:emu6d}{{7}{9}{GE-GP at $N=40$ is as accurate as the GP at $N=160$, and its variance is better calibrated. Median and min-max over three LHS designs. Left: RMSE of the 12 log currents on 500 prior draws; GE-GP drops below the data noise at $N=80$. Right: $z$-rms; values above 1 mean the predictive variance is too small}{figure.caption.10}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces In 6D, GE-GP posteriors match GP posteriors with 2-4$\times $ fewer solves. Max marginal W1 distance to the HMC reference, divided by the prior width, for one LHS design per $N$. Long runs (8 chains $\times $ 3000 draws) are used where their chains agree at least as well as the short runs (4 $\times $ 1000). Circled points have $\setbox \z@ \hbox {\mathsurround \z@ $\textstyle R$}\mathaccent "0362{R}\ge 1.05$.}}{9}{figure.caption.11}\protected@file@percent }
+\newlabel{fig:w16d}{{8}{9}{In 6D, GE-GP posteriors match GP posteriors with 2-4$\times $ fewer solves. Max marginal W1 distance to the HMC reference, divided by the prior width, for one LHS design per $N$. Long runs (8 chains $\times $ 3000 draws) are used where their chains agree at least as well as the short runs (4 $\times $ 1000). Circled points have $\Rhat \ge 1.05$}{figure.caption.11}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Six parameters: the emulator}{9}{subsection.5.3}\protected@file@percent }
+\newlabel{sec:emu6d}{{5.3}{9}{Six parameters: the emulator}{subsection.5.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces In 6D, mean-only GP intervals are over-confident; the $s^2$ term and gradients both help. Coverage of 90\,\% intervals over $R=30$ prior datasets at $N=80$. Bars: mean over the 7 parameters; dots: individual parameters; grey band: $\pm 1.96$ binomial band at $R=30$. The counts give the number of datasets whose posterior passed $\setbox \z@ \hbox {\mathsurround \z@ $\textstyle R$}\mathaccent "0362{R}<1.05$ with these shorter chains (4 $\times $ 1000 draws).}}{10}{figure.caption.12}\protected@file@percent }
+\newlabel{fig:cov6d}{{9}{10}{In 6D, mean-only GP intervals are over-confident; the $s^2$ term and gradients both help. Coverage of 90\,\% intervals over $R=30$ prior datasets at $N=80$. Bars: mean over the 7 parameters; dots: individual parameters; grey band: $\pm 1.96$ binomial band at $R=30$. The counts give the number of datasets whose posterior passed $\Rhat <1.05$ with these shorter chains (4 $\times $ 1000 draws)}{figure.caption.12}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Six parameters: the posterior}{10}{subsection.5.4}\protected@file@percent }
+\newlabel{sec:post6d}{{5.4}{10}{Six parameters: the posterior}{subsection.5.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.5}A trap in the variance-aware likelihood}{10}{subsection.5.5}\protected@file@percent }
+\newlabel{sec:modes}{{5.5}{10}{A trap in the variance-aware likelihood}{subsection.5.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.6}Six parameters: coverage}{10}{subsection.5.6}\protected@file@percent }
+\newlabel{sec:cov6d}{{5.6}{10}{Six parameters: coverage}{subsection.5.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Discussion and Conclusions}{11}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{The answer.}{11}{section*.13}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{What I expected, and what happened.}{11}{section*.14}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Limitations and next steps.}{11}{section*.15}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Conclusion.}{11}{section*.16}\protected@file@percent }
 \bibstyle{unsrtnat}
 \bibdata{refs}
-\@writefile{toc}{\contentsline {section}{\numberline {7}Conclusions and Future Work}{12}{section.7}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {8}Response to Feedback}{12}{section.8}\protected@file@percent }
 \bibcite{lewis1984}{{1}{1984}{{Lewis and Miller}}{{}}}
 \bibcite{rasmussen2006gp}{{2}{2006}{{Rasmussen and Williams}}{{}}}
 \bibcite{solak2003derivative}{{3}{2003}{{Solak et~al.}}{{Solak, Murray-Smith, Leithead, Leith, and Rasmussen}}}
@@ -86,4 +92,5 @@
 \bibcite{stan2024}{{11}{2024}{{Stan Development Team}}{{}}}
 \bibcite{hoffman2014nuts}{{12}{2014}{{Hoffman and Gelman}}{{}}}
 \bibcite{vehtari2021rhat}{{13}{2021}{{Vehtari et~al.}}{{Vehtari, Gelman, Simpson, Carpenter, and B{\"u}rkner}}}
-\gdef \@abspage@last{13}
+\@writefile{toc}{\contentsline {section}{\numberline {7}Response to Feedback}{12}{section.7}\protected@file@percent }
+\gdef \@abspage@last{12}
